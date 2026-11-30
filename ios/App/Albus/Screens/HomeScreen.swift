@@ -616,7 +616,7 @@ private struct AssignmentCard: View {
                 VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
                     HStack(spacing: Tokens.Spacing.s) {
                         CourseTag(code: assignment.course?.displayName ?? "General",
-                                  kind: assignment.taskType, subject: subject)
+                                  kind: assignment.typeTitle, subject: subject)
                         if assignment.priorityValue == .high, !assignment.isComplete, !assignment.isArchived {
                             PriorityFlag()
                         }

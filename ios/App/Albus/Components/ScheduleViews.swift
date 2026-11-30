@@ -141,8 +141,8 @@ struct SessionCard: View {
                         VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
                             if let assignment = record.subtask?.assignment {
                                 CourseTag(
-                                    code: assignment.course?.displayName ?? assignment.taskType,
-                                    kind: assignment.course == nil ? nil : assignment.taskType,
+                                    code: assignment.course?.displayName ?? assignment.typeTitle,
+                                    kind: assignment.course == nil ? nil : assignment.typeTitle,
                                     subject: subject
                                 )
                             }

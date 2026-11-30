@@ -77,3 +77,12 @@ extension TaskType {
         self = storedValue.flatMap(TaskType.init(rawValue:)) ?? .other
     }
 }
+
+extension Assignment {
+
+    /// The kind of work as the student reads it: "Problem set", "Exam or test".
+    /// `taskType` is the stored wire value (`problem_set`, `revision`) and is
+    /// never shown. Cards showed it until 30 November 2026, so a task read
+    /// "MATHS • PROBLEM_SET".
+    var typeTitle: String { TaskType(storedValue: taskType).title }
+}
