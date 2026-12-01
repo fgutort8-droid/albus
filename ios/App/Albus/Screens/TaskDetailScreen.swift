@@ -279,7 +279,7 @@ struct TaskDetailScreen: View {
         SubjectStripeCard(subject: subject) {
             VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
                 CourseTag(code: assignment.course?.displayName ?? "General",
-                          kind: assignment.taskType, subject: subject)
+                          kind: assignment.typeTitle, subject: subject)
 
                 VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
                     Text(assignment.title)
