@@ -191,7 +191,7 @@ BUYING A PLAN IN THE SANDBOX
 Settings > See the plans. Choose Plus or Pro, monthly or yearly, and tap the button ("Start 3 days free", or "Subscribe to Plus" if the trial has been used). Confirm in Apple's sheet. When our server has confirmed the plan, normally within a few seconds, the plans screen shows "You're on Plus" with what the plan includes; tap Start planning. If it says "Albus hasn't confirmed Plus yet", wait a moment and pull down on Settings to refresh.
 
 PAID FEATURES
-- Marking (Plus: 2 a week, Pro: 5 a week): Tools > Albus Grader > Grade a piece of work. Paste a few paragraphs (at least 30 words), or import a PDF or a photo, and tap Continue. Choose a rubric and untick any criteria you don't want marked, or choose "No extra rubric", and tap Continue. Then tap Mark my work. Marking takes up to a minute and returns an estimated mark with feedback. Inside a task, "Mark it against the rubric" opens the same flow for that task.
+- Marking (Plus: 2 a week, Pro: 5 a week): Tools > Albus Grader > Grade a piece of work. Paste a few paragraphs (more than 30 words), or import a PDF or a photo, and tap Continue. Choose a rubric and untick any criteria you don't want marked, or choose "No extra rubric", and tap Continue. Then tap Mark my work. Marking takes up to a minute and returns an estimated mark with feedback. Inside a task, "Mark it against the rubric" opens the same flow for that task.
 - More open tasks: Free keeps 5 open, Plus 10, Pro has no plan limit. Add tasks with + on Home.
 - AI plans: Free has 5 a week; Plus and Pro are unlimited within fair use. When the allowance is used, or offline, the phone makes the plan and says so.
 - Synced rubrics: the Rubrics tab. Free syncs 3, Plus 5, Pro has no plan limit.
@@ -202,7 +202,7 @@ RESTORE AND MANAGE
 - Terms and Privacy are at the bottom of the plans screen and in Settings > About.
 
 DELETING THE ACCOUNT
-Settings > Delete account, at the bottom. Press and hold Hold to delete. Nothing else is asked: no typing and no second sign-in. The account and its content are deleted on our server, Sign in with Apple is revoked for Albus, and the phone is cleared. The screen warns that an Apple subscription has to be cancelled separately. Only a one-way code of the Apple sign-in, linked to the last 30 days of AI use, is kept for up to 30 days, so deleting and signing in again cannot reset the free limits. The privacy policy says so.
+Settings > Delete account, at the bottom. Press and hold Hold to delete. No typing is needed. If the account has no saved Apple token, Apple's confirmation sheet opens before deletion continues. The account and its content are deleted on our server, Sign in with Apple is revoked for Albus, and the phone is cleared. The screen warns that an Apple subscription has to be cancelled separately. Only a one-way code of the Apple sign-in, linked to the last 30 days of AI use, is kept for up to 30 days, so deleting and signing in again cannot reset the free limits. The privacy policy says so.
 
 OTHER THINGS YOU MAY NOTICE
 - Reminders are local notifications. Albus does not use push.
@@ -212,7 +212,7 @@ OTHER THINGS YOU MAY NOTICE
 - The AI models are Anthropic's Claude models, called from our server. Students do not chat with a model: they get a study plan, or feedback on work they submit.
 ```
 
-The notes are 3,722 characters; App Store Connect allows 4,000. The
+The notes are 3,789 characters; App Store Connect allows 4,000. The
 description is 2,962 of 4,000.
 
 Before pasting, check against the submitted build:

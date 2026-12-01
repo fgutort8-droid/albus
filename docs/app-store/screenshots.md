@@ -3,7 +3,7 @@
 Written 16 November 2026, updated 30 November. **Draft listing screenshots
 exist** in `Albus AI/3 App Store/Listing screenshots/` (Home, an opened rubric,
 the focus timer, and an optional month view), taken on 30 November from `main`
-at `33128e0` plus the task-type label fix. The marking result (5) is still
+at `33128e0` plus the task-type label fix. The marking result (4) is still
 missing: it needs a sandbox purchase on TestFlight. The two in
 `Albus AI/3 App Store/Review screenshots/` are paywall captures for the
 subscription review, from September; they predate the paywall wording in #48,
