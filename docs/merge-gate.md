@@ -10,9 +10,10 @@ The owner's rule, 24 September 2026:
 
 ## Why Greptile's own check is not enough
 
-Greptile posts a **Greptile Review** status check. It reports success at 4/5:
-it means "I finished reading", not "this is good". Verified on this repo —
-commit `278b49f` scored 4/5 with two open findings and its check was green:
+Greptile posts a **Greptile Review** status check. Left at its default setting
+it reports success at 4/5: it means "I finished reading", not "this is good".
+Verified on this repo — commit `278b49f` scored 4/5 with two open findings and
+its check was green:
 
 ```
 278b49f → success | Greptile Review | 6 files reviewed, 2 comments added.
@@ -21,6 +22,13 @@ commit `278b49f` scored 4/5 with two open findings and its check was green:
 
 So the score has to be read out of the summary comment, which is what the
 script does.
+
+Since 21 Nov 2026 the dashboard setting **Required confidence to pass**
+(Settings → Code Review → Status Checks) is 5, so Greptile's own check now fails
+below 5/5 as well: "Base review: Confidence 4/5 — below your required 5/5", seen
+on commits of pull requests #63 to #72. That changes nothing here: that check is
+not one of the required ones, and only this gate proves the score belongs to the
+head commit and fails closed.
 
 ## What the gate does
 
@@ -34,6 +42,17 @@ script does.
 3. Requires the reviewed commit to equal the head commit. A 5/5 earned before
    the last push does not count.
 4. Passes only at 5/5. Otherwise it fails, and says what to do.
+
+It reads the summary by its shape: prose, then a hidden score marker, then a
+footer. The footer is the last line holding both the label "Last reviewed
+commit" and a commit's address. Its link text is the first characters of that
+commit's title, which the commit's author wrote, so from the footer only the
+address is read (the last one on the line, so a `)` or anything else in the
+title can neither end the match early nor stand in for it), and the score is the
+last marker above the footer. A title such as `greptile_confidence_score:5`
+therefore never counts as a score, and summary prose that quotes the label, or
+imitates a marker and a footer, can neither hide a real score nor replace it.
+`scripts/tests/greptile-gate-test.sh` pins all of this.
 
 It **fails closed**, always: no review yet, a review of an older commit, an
 unparsable score, Greptile down, or Greptile out of its 50 free monthly
@@ -69,6 +88,23 @@ does not persist credentials.
 `main`, not by its own. That is the point, and it means the very first
 introduction of the gate cannot be enforced by itself. Bootstrapping is
 manual — check the score by hand for that one pull request.
+
+## GitHub blocks `pull_request_target` on public repositories by default
+
+From 2 December 2026 GitHub blocks the `pull_request_target` event in public
+repositories unless an Actions policy allows it. Without one this gate cannot
+start: its run ends in `startup_failure` with "GitHub restricts
+`pull_request_target` on public repositories by default", the required check is
+missing, and nothing can merge. It was first seen on pull request #73.
+
+The repository has a policy for it: **Settings → Actions → Policies → "Allow the
+merge gate"**. It is Active, targets only `.github/workflows/greptile-gate.yml`,
+and allows only `pull_request_target` for that file, so GitHub's default block
+still applies to every other workflow. If the gate ever fails to start with that
+message again, check that this policy still exists and is Active. Actions
+policies are a public-preview GitHub feature and may change. The fallback is to
+require Greptile's own **Greptile Review** check instead: it fails below 5/5
+(see above), but then the threshold lives in Greptile's dashboard, not in git.
 
 ## 5/5 is required, never sufficient
 
@@ -112,7 +148,8 @@ review-count rules are for teams.
 `enforce_admins: true` means a broken gate blocks **everyone**, including the
 owner, including the pull request that would fix it. That is the point, and it
 is also the failure mode to know about. If Greptile is removed, runs out of
-credits, or this script breaks, nothing merges until protection is lifted:
+credits, GitHub blocks the trigger (see above), or this script breaks, nothing
+merges until protection is lifted:
 
 ```bash
 gh api -X DELETE repos/fgutort8-droid/albus/branches/main/protection
@@ -146,7 +183,18 @@ gh api -X DELETE repos/fgutort8-droid/albus/branches/main/protection
 
 ## Testing a change to the gate
 
-The script takes a pull request number and can be run locally:
+The offline test runs the real script against canned comments, with a stand-in
+for `gh`, so it needs no network, token or Greptile credit:
+
+```bash
+bash scripts/tests/greptile-gate-test.sh
+```
+
+CI runs it on every pull request, with the other script tests, in **No secrets
+committed**. Point it at an older copy of the script
+(`GATE_SCRIPT=/path/to/old-gate.sh`) to see it fail where a fix is needed.
+
+To try the script against real pull requests, give it a number:
 
 ```bash
 WAIT_SECONDS=0 scripts/greptile-gate.sh 10          # a real 5/5 → passes

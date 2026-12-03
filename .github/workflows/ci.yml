@@ -49,6 +49,7 @@ jobs:
           bash scripts/tests/deploy-delete-without-signin-test.sh
           bash scripts/tests/deploy-apple-id-memory-test.sh
           python3 scripts/tools/test_fetch_logos.py
+          bash scripts/tests/greptile-gate-test.sh
       - name: Install checksum-pinned Gitleaks
         env:
           ALBUS_TOOLS_DIR: ${{ runner.temp }}/security-tools
