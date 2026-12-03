@@ -89,6 +89,23 @@ does not persist credentials.
 introduction of the gate cannot be enforced by itself. Bootstrapping is
 manual — check the score by hand for that one pull request.
 
+## GitHub blocks `pull_request_target` on public repositories by default
+
+From 2 December 2026 GitHub blocks the `pull_request_target` event in public
+repositories unless an Actions policy allows it. Without one this gate cannot
+start: its run ends in `startup_failure` with "GitHub restricts
+`pull_request_target` on public repositories by default", the required check is
+missing, and nothing can merge. It was first seen on pull request #73.
+
+The repository has a policy for it: **Settings → Actions → Policies → "Allow the
+merge gate"**. It is Active, targets only `.github/workflows/greptile-gate.yml`,
+and allows only `pull_request_target` for that file, so GitHub's default block
+still applies to every other workflow. If the gate ever fails to start with that
+message again, check that this policy still exists and is Active. Actions
+policies are a public-preview GitHub feature and may change. The fallback is to
+require Greptile's own **Greptile Review** check instead: it fails below 5/5
+(see above), but then the threshold lives in Greptile's dashboard, not in git.
+
 ## 5/5 is required, never sufficient
 
 This enforces a floor, not a verdict. On this repo Greptile gave **5/5 "safe to
@@ -131,7 +148,8 @@ review-count rules are for teams.
 `enforce_admins: true` means a broken gate blocks **everyone**, including the
 owner, including the pull request that would fix it. That is the point, and it
 is also the failure mode to know about. If Greptile is removed, runs out of
-credits, or this script breaks, nothing merges until protection is lifted:
+credits, GitHub blocks the trigger (see above), or this script breaks, nothing
+merges until protection is lifted:
 
 ```bash
 gh api -X DELETE repos/fgutort8-droid/albus/branches/main/protection
