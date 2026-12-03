@@ -59,12 +59,19 @@ while :; do
            | last // ""' 2>/dev/null) || body=""
 
   if [ -n "$body" ]; then
-    score=$(printf '%s' "$body" \
+    # The footer's link text is the first characters of the reviewed commit's
+    # title, and the commit's author wrote that. A title such as
+    # "greptile_confidence_score:5" would otherwise be read as the score, so the
+    # score is read only from above the footer, where Greptile writes it.
+    score=$(printf '%s' "$body" | sed '/Last reviewed commit/,$d' \
             | grep -oE 'greptile_confidence_score:[0-9]+' | tail -1 | cut -d: -f2)
     # Anchored to the "Last reviewed commit" label so an unrelated commit link
-    # elsewhere in the summary can never be mistaken for the reviewed one.
+    # elsewhere in the summary can never be mistaken for the reviewed one. The
+    # reviewed commit is the link's target, the last address on that line, so a
+    # title that holds ")" or anything else can neither end the match early nor
+    # stand in for the target.
     reviewed=$(printf '%s' "$body" \
-               | grep -oE 'Last reviewed commit[^)]*/commit/[0-9a-f]{40}' \
+               | grep -oE 'Last reviewed commit.*/commit/[0-9a-f]{40}' \
                | tail -1 | grep -oE '[0-9a-f]{40}$')
 
     if [ -n "$score" ] && [ -n "$reviewed" ]; then
