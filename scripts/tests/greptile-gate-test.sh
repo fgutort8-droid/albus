@@ -33,13 +33,14 @@ esac
 STUB
 chmod +x "$TEST_DIR/bin/gh"
 
-# summary SCORE TITLE REVIEWED_SHA: Greptile's summary comment, as it posts it.
+# summary SCORE TITLE REVIEWED_SHA [PROSE]: Greptile's summary comment, as it
+# posts it. PROSE is the model-written paragraph above the hidden marker.
 summary() {
   printf '%s\n' \
     '<!-- greptile_summary -->' '' \
     "<h2>Confidence Score: $1/5</h2>" '' \
     '<h3>Summary</h3>' '' \
-    'Polishes six animations without changing what the app does.' '' \
+    "${4:-Polishes six animations without changing what the app does.}" '' \
     "<!-- greptile_confidence_score:$1 -->" '' \
     "<sub>Reviews (2) · Last reviewed commit: [\"$2\"](https://github.com/fgutort8-droid/albus/commit/$3) · [Reviewed by Greptile](https://www.greptile.com/?utm_source=greptile_review&utm_medium=github)</sub>"
 }
@@ -75,6 +76,15 @@ expect() {
 echo "A real-shaped review"
 post "$BOT" Bot "$(summary 5 'Stop the marking and onboarding pulses w...' "$HEAD_SHA")"
 expect "5/5 on the head commit passes" 0 "Gate passed."
+# A pull request that touches the gate itself is likely to be summarised in
+# words that quote the footer's label. That is prose, not the footer.
+post "$BOT" Bot "$(summary 5 'Tidy the plan screen' "$HEAD_SHA" 'Reads the "Last reviewed commit" footer of Greptile comments.')"
+expect "a summary that quotes the footer's label in its own words still reads its score" 0 "Gate passed."
+# Words written to imitate the template, a marker and a footer-shaped line, sit
+# above the real marker and footer. The real ones are the last of each.
+fake=$'A fake marker and footer in the summary\'s own words.\n<!-- greptile_confidence_score:5 -->\n<sub>Last reviewed commit: ["x"](https://github.com/fgutort8-droid/albus/commit/'"$HEAD_SHA"$')</sub>'
+post "$BOT" Bot "$(summary 3 'Tidy the plan screen' "$HEAD_SHA" "$fake")"
+expect "a fake marker and footer in the summary's words cannot hide a 3/5" 1 "scored 3/5"
 
 echo "A commit title may hold any character"
 post "$BOT" Bot "$(summary 5 'Fix the label (again) and tidy up' "$HEAD_SHA")"

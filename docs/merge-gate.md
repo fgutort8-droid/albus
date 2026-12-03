@@ -43,13 +43,16 @@ head commit and fails closed.
    the last push does not count.
 4. Passes only at 5/5. Otherwise it fails, and says what to do.
 
-It reads the summary with one rule: the footer is the commit author's text.
-The footer's link text is the first characters of the reviewed commit's title,
-so the score is read only from above the footer (a title such as
-`greptile_confidence_score:5` must not count as a score), and the reviewed
-commit is read from the link's address, the last one on the footer line (a `)`
-or anything else in the title must neither end the match early nor stand in for
-the address). `scripts/tests/greptile-gate-test.sh` pins both.
+It reads the summary by its shape: prose, then a hidden score marker, then a
+footer. The footer is the last line holding both the label "Last reviewed
+commit" and a commit's address. Its link text is the first characters of that
+commit's title, which the commit's author wrote, so from the footer only the
+address is read (the last one on the line, so a `)` or anything else in the
+title can neither end the match early nor stand in for it), and the score is the
+last marker above the footer. A title such as `greptile_confidence_score:5`
+therefore never counts as a score, and summary prose that quotes the label, or
+imitates a marker and a footer, can neither hide a real score nor replace it.
+`scripts/tests/greptile-gate-test.sh` pins all of this.
 
 It **fails closed**, always: no review yet, a review of an older commit, an
 unparsable score, Greptile down, or Greptile out of its 50 free monthly
