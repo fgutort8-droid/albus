@@ -14,6 +14,18 @@ struct OnboardingFlow: View {
 
     @State private var step: Step = .profile
 
+    /// Where onboarding opens. The first task is saved before the plan is
+    /// built, while onboarding is marked finished only at "Show me". A task
+    /// already on this phone means it was left in between: the answers are
+    /// saved too, so it goes on from "Meet Albus" rather than starting again,
+    /// which saved the same first task twice and spent a second AI plan (until
+    /// 6 December 2026). A run in progress is never moved.
+    static func resumeStep(_ step: Step, in context: ModelContext) -> Step {
+        guard step == .profile else { return step }
+        let saved = (try? context.fetchCount(FetchDescriptor<Assignment>())) ?? 0
+        return saved > 0 ? .meetAlbus : .profile
+    }
+
     // Screen 1
     @State private var name = ""
     @State private var program: Preferences.Program = .other
@@ -40,7 +52,7 @@ struct OnboardingFlow: View {
     var body: some View {
         ZStack {
             BackgroundGradient()
-            switch step {
+            switch Self.resumeStep(step, in: context) {
             case .profile:    profileStep
             case .freeTime:   freeTimeStep
             case .deadline:   deadlineStep
