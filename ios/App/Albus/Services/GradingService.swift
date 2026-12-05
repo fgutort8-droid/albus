@@ -238,8 +238,10 @@ struct GradingService {
         let trimmed = work.trimmingCharacters(in: .whitespacesAndNewlines)
         // Checked here as well as on the server, so an obviously-too-short
         // submission does not cost a round trip to be told so.
-        guard trimmed.count >= Self.minWorkCharacters else { throw Failure.tooShort }
-        guard trimmed.count <= Self.maxWorkCharacters else {
+        // Measured as the server measures it, so emoji count the same on both.
+        let length = Self.serverLength(of: trimmed)
+        guard length >= Self.minWorkCharacters else { throw Failure.tooShort }
+        guard length <= Self.maxWorkCharacters else {
             throw Failure.tooLong(Self.maxWorkCharacters)
         }
 

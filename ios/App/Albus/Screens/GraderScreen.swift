@@ -266,7 +266,7 @@ struct GraderScreen: View {
                 // photographed handout is worth a glance before it becomes the
                 // thing a grade is based on.
                 var draft = RubricDraft.empty
-                draft.body = String(text.prefix(Rubric.maxBodyCharacters))
+                draft.body = text.cappedForServer(Rubric.maxBodyCharacters)
                 draft.name = "Photographed rubric"
                 editingRubric = draft
             }

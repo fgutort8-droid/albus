@@ -92,7 +92,7 @@ struct RubricEditorSheet: View {
     // needs somewhere real to write to.
     @State private var editMode: EditMode = .inactive
 
-    private var bodyRemaining: Int { Rubric.maxBodyCharacters - draft.body.count }
+    private var bodyRemaining: Int { Rubric.maxBodyCharacters - draft.body.serverLength }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -125,8 +125,8 @@ struct RubricEditorSheet: View {
                             // rather than one that syncs and silently
                             // truncates.
                             .onChange(of: draft.body) {
-                                if draft.body.count > Rubric.maxBodyCharacters {
-                                    draft.body = String(draft.body.prefix(Rubric.maxBodyCharacters))
+                                if draft.body.serverLength > Rubric.maxBodyCharacters {
+                                    draft.body = draft.body.cappedForServer(Rubric.maxBodyCharacters)
                                 }
                             }
                     }
