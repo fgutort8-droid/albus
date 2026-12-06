@@ -17,7 +17,7 @@ import SwiftUI
 /// `docs/app-store/app-privacy.md` whenever a field is added or dropped. On
 /// 6 Dec 2026 the Grader stopped asking how the result should be shown, so
 /// that typed note is no longer sent, and the marking line gained the task's
-/// type, which the server had always sent and the line had left out.
+/// type, which the server sends and the line had left out.
 struct AIPermissionView: View {
     @Environment(\.openURL) private var openURL
 

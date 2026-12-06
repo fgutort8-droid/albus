@@ -74,7 +74,7 @@ The answers above already include them.
   Grader's scale question was removed (6 Dec 2026), the app sends no typed
   note about how the result should be shown; TestFlight builds 1–5 still can,
   the server still accepts one, and the privacy policy says so. The note only
-  ever reached the prompt and the reuse fingerprint (`content_hash`), never a
+  ever reached the prompt and the reuse fingerprint (`work_hash`), never a
   stored column.
 - **Supabase**: hosts the database and functions. Its own operational logs may
   keep IP addresses and request details; the privacy policy says so. Those
