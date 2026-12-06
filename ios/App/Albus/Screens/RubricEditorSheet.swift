@@ -25,7 +25,13 @@ struct RubricDraft: Identifiable, Equatable {
         var trimmedCode: String? { code.trimmed.nilIfEmpty }
         var trimmedName: String { name.trimmed }
         var trimmedGuidance: String? { guidance.trimmed.nilIfEmpty }
-        var marks: Int? { Int(marksText.trimmed) }
+        /// Nil when blank or outside what the server holds (0–`Rubric.maxMarks`).
+        var marks: Int? {
+            guard let marks = Int(marksText.trimmed), (0...Rubric.maxMarks).contains(marks) else { return nil }
+            return marks
+        }
+        /// Blank, or a mark the server holds. Anything else blocks Save.
+        var hasValidMarks: Bool { marksText.trimmed.isEmpty || marks != nil }
         var isUsable: Bool { !trimmedName.isEmpty }
     }
 
@@ -66,10 +72,14 @@ struct RubricDraft: Identifiable, Equatable {
         guard let marks = Int(marksText.trimmed), Self.totalRange.contains(marks) else { return nil }
         return marks
     }
-    static let totalRange = 1...1000
+    static let totalRange = 1...Rubric.maxMarks
     var usableItems: [Row] { items.filter(\.isUsable) }
-    /// What the criteria add up to, or zero when none carry marks.
+    /// What the criteria add up to, or zero when none carry marks. Each mark
+    /// is already within 0–1000 and there are at most forty, so this cannot
+    /// overflow however much is pasted into a marks box.
     var criteriaMarks: Int { usableItems.compactMap(\.marks).filter { $0 > 0 }.reduce(0, +) }
+    /// Every named criterion's marks are blank or a number the server holds.
+    var criteriaMarksAreValid: Bool { usableItems.allSatisfy(\.hasValidMarks) }
 
     /// A rubric with a name but nothing to mark against would produce confident
     /// grading out of thin air. The sheet will not save one.
@@ -79,6 +89,7 @@ struct RubricDraft: Identifiable, Equatable {
     /// marking.
     var isSavable: Bool {
         !trimmedName.isEmpty && (trimmedBody != nil || !usableItems.isEmpty) && totalMarks != nil
+            && criteriaMarksAreValid
     }
 
     /// The line under the total: what it is for, or what is wrong with it.
@@ -218,7 +229,9 @@ struct RubricEditorSheet: View {
                         .sheetRow()
                     }
 
-                    Text(draft.items.isEmpty
+                    Text(!draft.criteriaMarksAreValid
+                         ? "Each criterion's marks are a whole number from 0 to 1000."
+                         : draft.items.isEmpty
                          ? "Add these if you want marks broken down per criterion when Albus grades your work."
                          : "Albus uses these criteria to help shape your plan.")
                         .font(Tokens.Typography.micro)

@@ -334,6 +334,9 @@ final class Rubric {
 
     static let maxBodyCharacters = 8000
     static let maxItems = 40
+    /// The most marks a rubric or one criterion can carry, as the server's
+    /// checks on `rubrics.total_marks` and `rubric_items.marks` allow.
+    static let maxMarks = 1000
 
     init(id: UUID = UUID(), remoteID: UUID? = nil, name: String,
          source: RubricSource = .custom, assessmentTypeID: UUID? = nil,
@@ -357,7 +360,9 @@ final class Rubric {
     /// there is one, otherwise the sum of the criteria.
     var effectiveTotalMarks: Int? {
         if let totalMarks { return totalMarks }
-        let summed = items.compactMap(\.marks).reduce(0, +)
+        // Only marks the server would hold: forty criteria at most, each at
+        // most `maxMarks`, so the sum cannot overflow on a stray huge number.
+        let summed = items.compactMap(\.marks).filter { (0...Self.maxMarks).contains($0) }.reduce(0, +)
         return summed > 0 ? summed : nil
     }
 

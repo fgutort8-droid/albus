@@ -91,14 +91,60 @@ struct RubricTotalTests {
 
     @Test("with a total, the Grader goes straight from the rubric to marking")
     func noScaleQuestionWithATotal() {
-        #expect(!GraderScreen.asksForScale(isBlind: false, rubricTotal: 32))
+        #expect(!GraderScreen.asksForScale(isBlind: false, markingTotal: 32))
     }
 
-    @Test("with no rubric, or one with no total, the scale is still asked")
+    @Test("with no rubric, or nothing that says the scale, the question is still asked")
     func scaleQuestionOtherwise() {
-        #expect(GraderScreen.asksForScale(isBlind: true, rubricTotal: nil))
-        #expect(GraderScreen.asksForScale(isBlind: false, rubricTotal: nil))
+        #expect(GraderScreen.asksForScale(isBlind: true, markingTotal: nil))
+        #expect(GraderScreen.asksForScale(isBlind: false, markingTotal: nil))
         // Blind is never given marks, so a total has nothing to say there.
-        #expect(GraderScreen.asksForScale(isBlind: true, rubricTotal: 32))
+        #expect(GraderScreen.asksForScale(isBlind: true, markingTotal: 32))
+    }
+
+    @Test("a pasted rubric is marked out of its total")
+    func pastedRubricUsesItsTotal() {
+        #expect(GraderScreen.markingTotal(rubricTotal: 30, criterionMarks: [], narrowed: false) == 30)
+        #expect(GraderScreen.markingTotal(rubricTotal: 30, criterionMarks: [nil, nil], narrowed: false) == 30)
+    }
+
+    @Test("criteria with marks set the scale, as the server's sum does")
+    func criteriaMarksWin() {
+        #expect(GraderScreen.markingTotal(rubricTotal: 100, criterionMarks: [5, 5, nil], narrowed: false) == 10)
+        #expect(GraderScreen.markingTotal(rubricTotal: nil, criterionMarks: [8, 8], narrowed: true) == 16)
+    }
+
+    /// Greptile on PR #77: ticking only criteria that carry no marks left the
+    /// scale unknown to the server, which drops the whole sheet's total for a
+    /// narrowed marking, while the app had already skipped the question.
+    @Test("ticking only criteria without marks still asks for the scale")
+    func narrowedWithoutMarksAsks() {
+        let total = GraderScreen.markingTotal(rubricTotal: 30, criterionMarks: [nil, nil], narrowed: true)
+        #expect(total == nil)
+        #expect(GraderScreen.asksForScale(isBlind: false, markingTotal: total))
+    }
+
+    @Test("a total the server would not hold says nothing")
+    func outOfRangeTotalIsIgnored() {
+        #expect(GraderScreen.markingTotal(rubricTotal: 0, criterionMarks: [], narrowed: false) == nil)
+        #expect(GraderScreen.markingTotal(rubricTotal: 5000, criterionMarks: [], narrowed: false) == nil)
+    }
+
+    /// Greptile on PR #77: the running sum of criteria marks trapped on
+    /// overflow when two huge numbers were pasted into marks boxes.
+    @Test("huge numbers in marks boxes neither crash the sum nor save")
+    func hugeCriterionMarks() {
+        let huge = String(Int.max)
+        var d = draft(total: "20", items: [.init(name: "Argument", marksText: huge),
+                                           .init(name: "Style", marksText: huge)])
+        #expect(d.criteriaMarks == 0)
+        #expect(!d.criteriaMarksAreValid)
+        #expect(!d.isSavable)
+        d.items[0].marksText = "1001"
+        #expect(!d.isSavable)
+        d.items[0].marksText = "10"
+        d.items[1].marksText = ""
+        #expect(d.isSavable)
+        #expect(d.criteriaMarks == 10)
     }
 }

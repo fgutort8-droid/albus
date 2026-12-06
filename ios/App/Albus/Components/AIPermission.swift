@@ -37,7 +37,7 @@ struct AIPermissionView: View {
                     point("For a plan: the task's title, type, deadline and hours, "
                           + "and your notes and rubric if you added them.")
                     point("For marking: the text of your work, its title, the rubric "
-                          + "and the criteria you chose.")
+                          + "with its total marks, and the criteria you chose.")
                     point("Your files and photos stay on your phone. Albus reads them there.")
                 }
 

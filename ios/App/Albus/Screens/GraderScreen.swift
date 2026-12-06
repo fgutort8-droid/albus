@@ -154,19 +154,50 @@ struct GraderScreen: View {
         chosenRubric == nil && (chosenAssignment?.rubric == nil)
     }
 
-    /// Whether the scale question is asked (`asksForScale(isBlind:rubricTotal:)`).
+    /// Whether the scale question is asked (`asksForScale(isBlind:markingTotal:)`).
     private var asksForScale: Bool {
-        Self.asksForScale(isBlind: isBlind,
-                          rubricTotal: (chosenRubric ?? chosenAssignment?.rubric)?.effectiveTotalMarks)
+        Self.asksForScale(isBlind: isBlind, markingTotal: markingTotal)
+    }
+
+    /// What this marking will be out of, for the criteria actually being
+    /// marked (`markingTotal(rubricTotal:criterionMarks:narrowed:)`).
+    private var markingTotal: Int? {
+        guard let rubric = chosenRubric ?? chosenAssignment?.rubric else { return nil }
+        let items = rubric.sortedItems
+        // Only the chosen rubric can be narrowed; an assignment's is marked whole.
+        let chosen = rubric === chosenRubric ? criteriaToMark : nil
+        let marked = chosen.map { positions in
+            positions.filter(items.indices.contains).map { items[$0] }
+        } ?? items
+        return Self.markingTotal(rubricTotal: rubric.totalMarks,
+                                 criterionMarks: marked.map(\.marks),
+                                 narrowed: chosen != nil)
     }
 
     /// "How does your course mark this?" is asked only when nothing has said
     /// already. A rubric's total is required when it is written, so asking for
     /// the scale again before every marking was asking twice. Still asked with
-    /// no rubric, and for a rubric saved before the total was required whose
-    /// criteria carry no marks either.
-    static func asksForScale(isBlind: Bool, rubricTotal: Int?) -> Bool {
-        isBlind || rubricTotal == nil
+    /// no rubric, and whenever the criteria being marked leave the scale
+    /// unknown.
+    static func asksForScale(isBlind: Bool, markingTotal: Int?) -> Bool {
+        isBlind || markingTotal == nil
+    }
+
+    /// The scale a marking comes back on, worked out as the server does
+    /// (`statedTotal` and `normaliseGrade` in `grade_prompt.ts`), so the app
+    /// skips the question only when the marker will know the answer.
+    ///
+    /// The marked criteria's own marks when any carry marks: the overall is
+    /// their sum, so the total is too. Otherwise the rubric's total, but only
+    /// for the whole rubric: when the student ticks some criteria, the whole
+    /// sheet's total says nothing about those alone, and the server drops it.
+    static func markingTotal(rubricTotal: Int?, criterionMarks: [Int?], narrowed: Bool) -> Int? {
+        let summed = criterionMarks.compactMap { $0 }
+            .filter { (1...Rubric.maxMarks).contains($0) }
+            .reduce(0, +)
+        if summed > 0 { return summed }
+        guard !narrowed, let rubricTotal, (1...Rubric.maxMarks).contains(rubricTotal) else { return nil }
+        return rubricTotal
     }
 
     /// What the waiting screen describes: the marking this screen started, or,
