@@ -65,8 +65,8 @@ struct AddTaskSheet: View {
                 TextField("What is it?", text: $title)
                     .textInputAutocapitalization(.sentences)
                     .onChange(of: title) {
-                        if title.count > NewAssignment.maxTitleCharacters {
-                            title = String(title.prefix(NewAssignment.maxTitleCharacters))
+                        if title.serverLength > NewAssignment.maxTitleCharacters {
+                            title = title.cappedForServer(NewAssignment.maxTitleCharacters)
                         }
                     }
             }
@@ -118,8 +118,8 @@ struct AddTaskSheet: View {
                     .frame(minHeight: 70)
                     .font(Tokens.Typography.body)
                     .onChange(of: notes) {
-                        if notes.count > NewAssignment.maxNoteCharacters {
-                            notes = String(notes.prefix(NewAssignment.maxNoteCharacters))
+                        if notes.serverLength > NewAssignment.maxNoteCharacters {
+                            notes = notes.cappedForServer(NewAssignment.maxNoteCharacters)
                         }
                     }
             }

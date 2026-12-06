@@ -143,8 +143,8 @@ struct OnboardingFlow: View {
                     TextField("e.g. History term paper", text: $taskTitle)
                         .textInputAutocapitalization(.sentences)
                         .onChange(of: taskTitle) {
-                            if taskTitle.count > NewAssignment.maxTitleCharacters {
-                                taskTitle = String(taskTitle.prefix(NewAssignment.maxTitleCharacters))
+                            if taskTitle.serverLength > NewAssignment.maxTitleCharacters {
+                                taskTitle = taskTitle.cappedForServer(NewAssignment.maxTitleCharacters)
                             }
                         }
                         .padding(Tokens.Spacing.m)
