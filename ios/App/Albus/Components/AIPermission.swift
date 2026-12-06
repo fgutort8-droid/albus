@@ -10,6 +10,14 @@ import SwiftUI
 ///
 /// Not now is a real choice: the phone still plans every task, the way it
 /// does offline. Only marking needs the AI, and it asks again there.
+///
+/// The two lines below are the whole list of what each request carries, as
+/// `buildGradeUserPrompt` and the plan prompt build it. Change them with the
+/// privacy policy (`website/privacy/index.html`) and
+/// `docs/app-store/app-privacy.md` whenever a field is added or dropped. On
+/// 6 Dec 2026 the Grader stopped asking how the result should be shown, so
+/// that typed note is no longer sent, and the marking line gained the task's
+/// type, which the server had always sent and the line had left out.
 struct AIPermissionView: View {
     @Environment(\.openURL) private var openURL
 
@@ -36,8 +44,8 @@ struct AIPermissionView: View {
                 VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
                     point("For a plan: the task's title, type, deadline and hours, "
                           + "and your notes and rubric if you added them.")
-                    point("For marking: the text of your work, its title, the rubric "
-                          + "with its total marks, and the criteria you chose.")
+                    point("For marking: the text of your work, its title and type, "
+                          + "the rubric with its total marks, and the criteria you chose.")
                     point("Your files and photos stay on your phone. Albus reads them there.")
                 }
 
