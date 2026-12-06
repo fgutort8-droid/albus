@@ -68,6 +68,9 @@ The answers above already include them.
   5.1.2(i)): `AIPermissionView`, in onboarding before the first plan and once
   for anyone who joined earlier. Without a yes nothing is sent; plans are made
   on the phone and marking stays off. Settings → AI changes the answer.
+  Since the Grader's scale question was removed (6 Dec 2026), the app sends
+  no free-text preference with a marking; builds before it still can, and the
+  server still accepts one. The privacy policy no longer lists "instructions".
 - **Supabase**: hosts the database and functions. Its own operational logs may
   keep IP addresses and request details; the privacy policy says so. Those
   logs were not inspected (no production access).

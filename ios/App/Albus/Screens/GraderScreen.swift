@@ -679,9 +679,16 @@ struct GraderScreen: View {
     /// Only while the criteria can be ticked at all: a choice made before the
     /// rubric lost a criterion's marks is not sent from behind a hidden list.
     private var criteriaToMark: [Int]? {
-        guard let items = chosenRubric?.sortedItems,
-              Self.canNarrow(criterionMarks: items.map(\.marks)) else { return nil }
-        return Self.criteriaToMark(count: items.count, leftOut: leftOutCriteria)
+        Self.criteriaToMark(criterionMarks: chosenRubric?.sortedItems.map(\.marks) ?? [],
+                            leftOut: leftOutCriteria)
+    }
+
+    /// The same, from the criteria's marks: a selection counts only while
+    /// `canNarrow` shows the list, so one made before a criterion lost its
+    /// marks (the editor can do that) is dropped rather than sent unseen.
+    static func criteriaToMark(criterionMarks: [Int?], leftOut: Set<Int>) -> [Int]? {
+        guard canNarrow(criterionMarks: criterionMarks) else { return nil }
+        return criteriaToMark(count: criterionMarks.count, leftOut: leftOut)
     }
 
     /// The positions of the criteria to mark, in the rubric's own order, which

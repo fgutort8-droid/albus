@@ -148,6 +148,24 @@ struct RubricTotalTests {
         #expect(GraderScreen.markingTotal(rubricTotal: 30, criterionMarks: [nil, nil], narrowed: true) == nil)
     }
 
+    /// Greptile on PR #78: the guard that drops a ticked selection once the
+    /// list is hidden was not exercised. This is what the request sends.
+    @Test("a selection made before a criterion lost its marks is not sent")
+    func hiddenSelectionIsNotSent() {
+        let leftOut: Set<Int> = [1]
+        // Every criterion carries marks: the student's choice goes through.
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [4, 6, 10], leftOut: leftOut) == [0, 2])
+        // The same choice after the editor cleared one criterion's marks: the
+        // list is no longer shown, so the whole rubric is marked.
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [4, nil, 10], leftOut: leftOut) == nil)
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [4, 6, 0], leftOut: leftOut) == nil)
+        // One criterion has nothing to tick; no rubric at all sends nothing.
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [10], leftOut: [0]) == nil)
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [], leftOut: leftOut) == nil)
+        // Nothing left out marks everything.
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [4, 6, 10], leftOut: []) == nil)
+    }
+
     /// The Grader's list showed each rubric's raw `source`, "custom", under its
     /// name. It shows what the rubric holds and what it is marked out of.
     @Test("a listed rubric says what it holds and what it is out of")
