@@ -45,7 +45,7 @@ struct GraderTaskEntryTests {
 
     @Test("a later stage is never moved", arguments: [false, true])
     func laterStagesStay(hasMarking: Bool) {
-        for stage in [GraderScreen.Stage.rubric, .presentation, .marking, .result] {
+        for stage in [GraderScreen.Stage.rubric, .marking, .result] {
             #expect(GraderScreen.taskEntryStage(stage, hasMarking: hasMarking, workStarted: false) == stage)
         }
     }

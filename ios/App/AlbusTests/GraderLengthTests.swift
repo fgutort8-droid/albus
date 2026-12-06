@@ -28,7 +28,7 @@ struct GraderLengthTests {
     /// Runs `grade` and returns the failure, if it was one of the length checks.
     private func lengthFailure(_ work: String) async -> GradingService.Failure? {
         do {
-            _ = try await service().grade(work: work, rubricID: nil, assignmentID: nil, presentation: nil)
+            _ = try await service().grade(work: work, rubricID: nil, assignmentID: nil)
         } catch let failure as GradingService.Failure where failure == .tooShort
                     || failure == .tooLong(GradingService.maxWorkCharacters) {
             return failure

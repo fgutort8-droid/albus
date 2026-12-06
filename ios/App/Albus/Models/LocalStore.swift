@@ -372,12 +372,32 @@ final class Rubric {
         !items.isEmpty || !(body ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// One line for wherever a rubric is listed: what it holds, and what a
+    /// marking against it comes back out of. Never the raw `source`, which
+    /// showed as "custom" in the Grader's list.
     var summary: String {
-        if !items.isEmpty {
-            let marks = effectiveTotalMarks.map { " · \($0) marks" } ?? ""
-            return "\(items.count) criteria\(marks)"
-        }
-        return "Pasted rubric"
+        let outOf = Self.markedOutOf(total: totalMarks, criterionMarks: items.map(\.marks),
+                                     narrowed: false)
+            .map { $0 == 1 ? "1 mark" : "\($0) marks" }
+        let kind = items.isEmpty ? (outOf == nil ? "Pasted rubric" : "Pasted")
+            : items.count == 1 ? "1 criterion" : "\(items.count) criteria"
+        return [kind, outOf].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The scale a marking comes back on, worked out as the server does
+    /// (`statedTotal` and `normaliseGrade` in `grade_prompt.ts`).
+    ///
+    /// The marked criteria's own marks when any carry marks: the overall is
+    /// their sum, so the total is too. Otherwise the rubric's total, but only
+    /// for the whole rubric: when the student ticks some criteria, the whole
+    /// sheet's total says nothing about those alone, and the server drops it.
+    static func markedOutOf(total: Int?, criterionMarks: [Int?], narrowed: Bool) -> Int? {
+        let summed = criterionMarks.compactMap { $0 }
+            .filter { (1...maxMarks).contains($0) }
+            .reduce(0, +)
+        if summed > 0 { return summed }
+        guard !narrowed, let total, (1...maxMarks).contains(total) else { return nil }
+        return total
     }
 }
 
