@@ -35,7 +35,7 @@ struct GradeResultView: View {
                     }
                 }
 
-                Text("Marked by \(grading.model) · about \(grading.approximateWords) words")
+                Text("About \(grading.approximateWords) words marked")
                     .font(Tokens.Typography.micro)
                     .foregroundStyle(Tokens.Palette.inkMuted)
             }

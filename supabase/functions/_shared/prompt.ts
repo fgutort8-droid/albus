@@ -28,6 +28,12 @@ export interface RubricContext {
    * (`selectCriteria`). The pasted sheet may still name the others.
    */
   onlyListed?: boolean;
+  /**
+   * What the student said the whole rubric is out of (`rubrics.total_marks`,
+   * 1–1000). Only marking reads it, and only when the criteria carry no marks
+   * of their own: then it is the one place the scale is written down.
+   */
+  totalMarks?: number | null;
 }
 
 export interface BreakdownInput {
