@@ -38,7 +38,9 @@ struct RubricDraft: Identifiable, Equatable {
         id = rubric.id
         name = rubric.name
         body = rubric.body ?? ""
-        marksText = rubric.totalMarks.map(String.init) ?? ""
+        // A rubric saved before the total was required starts from what its
+        // criteria add up to, so opening it is not met with a blocked Save.
+        marksText = rubric.effectiveTotalMarks.map(String.init) ?? ""
         items = rubric.sortedItems.map {
             Row(code: $0.code ?? "", name: $0.name,
                 marksText: $0.marks.map(String.init) ?? "", guidance: $0.guidance ?? "")
@@ -58,13 +60,44 @@ struct RubricDraft: Identifiable, Equatable {
 
     var trimmedName: String { name.trimmed }
     var trimmedBody: String? { body.trimmed.nilIfEmpty }
-    var totalMarks: Int? { Int(marksText.trimmed) }
+    /// What the whole rubric is out of. Nil until it is a whole number the
+    /// server takes (`rubrics.total_marks`, 1–1000).
+    var totalMarks: Int? {
+        guard let marks = Int(marksText.trimmed), Self.totalRange.contains(marks) else { return nil }
+        return marks
+    }
+    static let totalRange = 1...1000
     var usableItems: [Row] { items.filter(\.isUsable) }
+    /// What the criteria add up to, or zero when none carry marks.
+    var criteriaMarks: Int { usableItems.compactMap(\.marks).filter { $0 > 0 }.reduce(0, +) }
 
     /// A rubric with a name but nothing to mark against would produce confident
     /// grading out of thin air. The sheet will not save one.
+    ///
+    /// The total is required too: it is the scale the marks come back on, and
+    /// asking for it here is what lets the Grader stop asking before every
+    /// marking.
     var isSavable: Bool {
-        !trimmedName.isEmpty && (trimmedBody != nil || !usableItems.isEmpty)
+        !trimmedName.isEmpty && (trimmedBody != nil || !usableItems.isEmpty) && totalMarks != nil
+    }
+
+    /// The line under the total: what it is for, or what is wrong with it.
+    var totalHint: String {
+        if !marksText.trimmed.isEmpty, totalMarks == nil {
+            return "A whole number from 1 to 1000."
+        }
+        if criteriaMarks > 0, let totalMarks, totalMarks != criteriaMarks {
+            return "Your criteria add up to \(criteriaMarks), so marks come back out of \(criteriaMarks)."
+        }
+        return "What the whole rubric is out of. Marks come back on this scale."
+    }
+
+    /// Keeps the total in step with the criteria while it still matches them,
+    /// so a student who fills in criteria marks does not have to add them up.
+    /// A total typed by hand that differs is left alone.
+    mutating func criteriaMarksChanged(from old: Int, to new: Int) {
+        guard new > 0, marksText.trimmed.isEmpty || totalMarks == old else { return }
+        marksText = String(new)
     }
 }
 
@@ -134,7 +167,22 @@ struct RubricEditorSheet: View {
 
                     Text(bodyRemaining < 500
                          ? "\(max(0, bodyRemaining)) characters left."
-                         : "Paste the marking criteria straight off the assignment sheet. That's enough — the criteria below are optional.")
+                         : "Paste the marking criteria straight off the assignment sheet. The criteria below are optional.")
+                        .font(Tokens.Typography.micro)
+                        .foregroundStyle(Tokens.Palette.inkMuted)
+                        .sheetRow()
+                }
+
+                // Asked here, once, rather than before every marking.
+                Section {
+                    SheetField(label: "Total marks") {
+                        TextField("e.g. 32", text: $draft.marksText)
+                            .keyboardType(.numberPad)
+                            .accessibilityLabel("Total marks")
+                    }
+                    .sheetRow()
+
+                    Text(draft.totalHint)
                         .font(Tokens.Typography.micro)
                         .foregroundStyle(Tokens.Palette.inkMuted)
                         .sheetRow()
@@ -177,24 +225,14 @@ struct RubricEditorSheet: View {
                         .foregroundStyle(Tokens.Palette.inkMuted)
                         .sheetRow()
                 }
-
-                Section {
-                    SheetField(label: "Reference total marks") {
-                        TextField("Reference total marks", text: $draft.marksText)
-                            .keyboardType(.numberPad)
-                    }
-                    .sheetRow()
-
-                    Text("Leave blank to add up the criteria above. Grading uses your criteria and pasted rubric.")
-                        .font(Tokens.Typography.micro)
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                        .sheetRow()
-                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .environment(\.editMode, $editMode)
+            .onChange(of: draft.criteriaMarks) { old, new in
+                draft.criteriaMarksChanged(from: old, to: new)
+            }
 
             PrimaryButton(title: draft.isExisting ? "Save" : "Add rubric",
                          isEnabled: draft.isSavable) {

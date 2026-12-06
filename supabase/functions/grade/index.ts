@@ -32,7 +32,7 @@ import {
   buildGradeSystemPrompt,
   buildGradeUserPrompt,
   type GradeBasis,
-  gradeModelFor,
+  GRADE_MODEL,
   InvalidGradeError,
   MAX_PRESENTATION_CHARS,
   MAX_WORK_CHARS,
@@ -261,9 +261,9 @@ Deno.serve(async (req) => {
       }, 200);
     }
 
-    // Which model marks is decided by what we found above, so the usage row
-    // records the model actually billed rather than a constant.
-    const model = gradeModelFor(basis);
+    // One model marks every basis; the usage row still records it, so the
+    // bill names what actually ran.
+    const model = GRADE_MODEL;
 
     // Entitlement, rate limit and the usage slot, atomically. Everything below
     // this line costs money, and nothing above it does.

@@ -41,7 +41,12 @@ export async function loadPersonalRubric(
   const body = typeof data.body === "string" ? data.body : null;
   if (criteria.length === 0 && !(body ?? "").trim()) return null;
 
-  return { name: data.name as string, criteria, body };
+  const total = data.total_marks;
+  const totalMarks = Number.isInteger(total) && total >= 1 && total <= 1000
+    ? total as number
+    : null;
+
+  return { name: data.name as string, criteria, body, totalMarks };
 }
 
 /** Which rubric the grader found, and where it came from. */

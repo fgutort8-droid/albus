@@ -23,26 +23,18 @@ export const MIN_WORK_CHARS = 200;
 export const MAX_PRESENTATION_CHARS = 400;
 
 /**
- * Which model marks, decided by what it is marking against.
+ * The model that marks, with a rubric or without one.
  *
- * **Opus when there is a rubric.** Marking is the one call where being wrong is
- * worse than being slow: a student told their work is a 6 who hands in a 4 has
- * been actively misled, and cannot tell which half was the mistake. A real mark
- * against real criteria is worth the most capable model available.
+ * Rubric marking used to go to Opus on the reasoning that a wrong mark is worse
+ * than a slow one. Marking real work against a real rubric on Sonnet came back
+ * as accurate as the owner could judge, at well under half the price ($2/$10
+ * per million tokens against $5/$25, and a 20-cent reservation against 45), so
+ * every marking now uses it. Its reservation ceiling is already in
+ * `private.ai_reservation_cost`, so nothing in the database changes.
  *
- * **Sonnet when there is not.** A blind reading awards no marks by construction
- * — `normaliseGrade` strips them — so the output is prose advice rather than a
- * number anyone will act on as a grade. It is also the path free students land
- * on most, which makes it the one that has to stay affordable. Paying Opus
- * rates to produce something the app then refuses to call a grade is spending
- * the difference on nothing.
- *
- * Recorded per call in `ai_usage.model`, so the two are separable in the bill
- * rather than averaged into one number.
+ * Still recorded per call in `ai_usage.model`, so the bill shows what ran.
  */
-export function gradeModelFor(basis: GradeBasis): string {
-  return basis === "blind" ? "claude-sonnet-5" : "claude-opus-5";
-}
+export const GRADE_MODEL = "claude-sonnet-5";
 
 /**
  * Strip everything that costs tokens and carries no meaning.
@@ -325,6 +317,22 @@ export function selectCriteria(
 }
 
 /**
+ * The total the student gave the whole rubric, when it is the scale to mark on.
+ *
+ * Only when no criterion carries marks: criteria with marks already define the
+ * total (the overall is their sum, so their total has to be too), and a
+ * narrowed rubric is out of the chosen criteria rather than the whole sheet.
+ * This is the case the editor's required total exists for — a sheet pasted in
+ * as text, whose scale was otherwise asked for again before every marking.
+ */
+export function statedTotal(rubric: RubricContext | null): number | null {
+  if (!rubric || rubric.onlyListed) return null;
+  if (rubric.criteria.some((c) => (c.marks ?? 0) > 0)) return null;
+  const total = rubric.totalMarks;
+  return Number.isInteger(total) && total! >= 1 && total! <= 1000 ? total! : null;
+}
+
+/**
  * What the grading's cache key records about the rubric. For a whole rubric it
  * is what it always was, so gradings saved before this still match. A narrowed
  * rubric adds each chosen criterion in full, guidance included, and a marker:
@@ -341,6 +349,10 @@ export function rubricCacheKey(rubric: RubricContext | null): string {
       "only:" + JSON.stringify(rubric.criteria.map((c) => [c.code, c.name, c.marks, c.guidance])),
     );
   }
+  // Added only when it reaches the prompt, so every key saved before it
+  // existed still matches.
+  const total = statedTotal(rubric);
+  if (total != null) parts.push(`total:${total}`);
   return parts.join("\u0000");
 }
 
@@ -400,11 +412,19 @@ export function buildGradeUserPrompt(input: GradeInput): string {
     ]
     : [];
 
+  // Also outside the fence: a number from a checked integer column, not text
+  // the student wrote. It is the scale the result has to be on.
+  const total = statedTotal(rubric);
+  const outOf = total != null
+    ? ["", `The whole rubric is marked out of ${total}. Give total_marks as ${total}.`]
+    : [];
+
   return [
     task,
     "",
     fence("student_rubric", rubricText),
     ...onlyListed,
+    ...outOf,
     "",
     fence("student_work", input.work),
     ...preferenceBlock,
@@ -538,12 +558,13 @@ export function normaliseGrade(
   }
 
   // The rubric's own total wins over anything the model reported: it is the
-  // number the student was actually given.
+  // number the student was actually given — the criteria's sum, or failing
+  // that the total they typed for the whole sheet.
   const rubricTotal = rubric.criteria.reduce(
     (sum, c) => sum + (c.marks ?? 0),
     0,
   );
-  let totalMarks = rubricTotal > 0 ? rubricTotal : num(r.total_marks);
+  let totalMarks = rubricTotal > 0 ? rubricTotal : (statedTotal(rubric) ?? num(r.total_marks));
 
   const summed = normalisedCriteria.reduce(
     (sum, c) => sum + (c.marks ?? 0),

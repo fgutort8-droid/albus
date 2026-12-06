@@ -82,8 +82,12 @@ decomposition, not reasoning, and is roughly two thirds of real volume.
 |---|---|---|
 | Breakdown with a saved rubric | `claude-sonnet-5` | $2 in / $10 out |
 | Generic breakdown | `claude-haiku-4-5` | $1 in / $5 out |
-| Grader with a rubric | `claude-opus-5` | $5 in / $25 out |
-| Blind Grader reading | `claude-sonnet-5` | $2 in / $10 out |
+| Grader, with a rubric or without | `claude-sonnet-5` | $2 in / $10 out |
+
+Rubric marking ran on `claude-opus-5` ($5 / $25) until December 2026; Sonnet
+marked real work as accurately at well under half the price, so every marking
+uses it now (`GRADE_MODEL`). Opus's price row stays for the usage already
+billed against it. The app names no model.
 
 These are the uncached rates configured in `private.ai_model_prices`, used to
 derive cost from provider token counts. They are operational configuration and

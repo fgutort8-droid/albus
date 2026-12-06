@@ -154,6 +154,21 @@ struct GraderScreen: View {
         chosenRubric == nil && (chosenAssignment?.rubric == nil)
     }
 
+    /// Whether the scale question is asked (`asksForScale(isBlind:rubricTotal:)`).
+    private var asksForScale: Bool {
+        Self.asksForScale(isBlind: isBlind,
+                          rubricTotal: (chosenRubric ?? chosenAssignment?.rubric)?.effectiveTotalMarks)
+    }
+
+    /// "How does your course mark this?" is asked only when nothing has said
+    /// already. A rubric's total is required when it is written, so asking for
+    /// the scale again before every marking was asking twice. Still asked with
+    /// no rubric, and for a rubric saved before the total was required whose
+    /// criteria carry no marks either.
+    static func asksForScale(isBlind: Bool, rubricTotal: Int?) -> Bool {
+        isBlind || rubricTotal == nil
+    }
+
     /// What the waiting screen describes: the marking this screen started, or,
     /// back on one already running, that one.
     private var markingIsBlind: Bool {
@@ -315,11 +330,8 @@ struct GraderScreen: View {
         }
 
         card(rail: Tokens.Palette.accent) {
-            // No model named here on purpose. Which model marks depends on
-            // whether a rubric turns up, and nothing has been chosen yet — the
-            // first version showed "Sonnet 5" on this screen because `isBlind`
-            // is trivially true before the student has answered anything, which
-            // both undersold it and was a claim made too early to be true.
+            // No model is named anywhere in the Grader. Which one marks is
+            // ours to change, and the student is choosing a marking, not a model.
             HStack {
                 Text("A full grading")
                     .font(Tokens.Typography.overline).fontWeight(.bold)
@@ -412,7 +424,6 @@ struct GraderScreen: View {
     private var steps: [(String, String)] {
         [("Give me the work", "Pick a task, upload a file, photograph it, or paste it."),
          ("Say what marks it", "A rubric you've saved, or one you hand me now."),
-         ("Tell me how you're marked", "Out of 100, IB 1–7, letters — whatever your course uses."),
          ("Get the marks back", "Estimated marks and feedback, with examples from your writing.")]
     }
 
@@ -577,11 +588,23 @@ struct GraderScreen: View {
         }
         .buttonStyle(.plain)
 
-        PrimaryButton(title: "Continue",
+        PrimaryButton(title: asksForScale ? "Continue" : "Mark my work",
                       isEnabled: (chosenRubric != nil || acceptedBlind
                                   || chosenAssignment?.rubric != nil)
                                  && criteriaToMark != []) {
+            afterRubric()
+        }
+    }
+
+    /// On to the scale question, or straight to marking when the rubric
+    /// already says what it is out of.
+    private func afterRubric() {
+        if asksForScale {
             stage = .presentation
+        } else {
+            // Nothing typed for an earlier rubric rides along unseen.
+            presentation = ""
+            startMarking()
         }
     }
 
@@ -707,20 +730,18 @@ struct GraderScreen: View {
         // the line below already says there will be no marks, and saying it
         // twice in a row is what made this screen read as generated.
 
-        // Named here, where the basis is finally known and the claim is true.
-        HStack(spacing: Tokens.Spacing.s) {
-            modelBadge
-            Text(isBlind
-                 ? "No rubric, so no marks — a read, not a grade."
-                 : "Marked against your rubric.")
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-        }
+        Text(isBlind
+             ? "No rubric, so no marks — a read, not a grade."
+             : "Marked against your rubric.")
+            .font(Tokens.Typography.caption)
+            .foregroundStyle(Tokens.Palette.inkSecondary)
 
-        PrimaryButton(title: "Mark my work") {
-            // Marking is the AI; nothing is sent until the student allows it.
-            if preferences.mayUseAI { Task { await submit() } } else { askingAI = true }
-        }
+        PrimaryButton(title: "Mark my work") { startMarking() }
+    }
+
+    /// Marking is the AI; nothing is sent until the student allows it.
+    private func startMarking() {
+        if preferences.mayUseAI { Task { await submit() } } else { askingAI = true }
     }
 
     private var presentationExamples: [String] {
@@ -878,10 +899,30 @@ struct GraderScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Marked work")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Tokens.Spacing.xl)
-        .padding(.vertical, Tokens.Spacing.m)
-        .background(.ultraThinMaterial)
+        .padding(.top, Tokens.Spacing.xl)
+        .padding(.bottom, Tokens.Spacing.m)
+        // The page's own colour, faded in over the result, rather than a
+        // material. A material sized to the buttons drew a grey box across the
+        // feedback, the one thing the student is reading.
+        //
+        // Solid behind the buttons, faded only across the padding above them:
+        // a single gradient stretched to the screen's bottom edge left the
+        // text behind the buttons half visible.
+        .background {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [Self.pageBottom.opacity(0), Self.pageBottom],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: Tokens.Spacing.xl)
+                Self.pageBottom
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+        }
     }
+
+    private static let pageBottom = Tokens.Palette.backgroundStops[Tokens.Palette.backgroundStops.count - 1].color
 
     /// The failure half of the result stage. Still inside the scrolling flow —
     /// it is four lines, not a document.
@@ -913,7 +954,7 @@ struct GraderScreen: View {
 
                 keptSummary
 
-                PrimaryButton(title: "Try again") { stage = .presentation }
+                PrimaryButton(title: "Try again") { afterRubric() }
                 Button("Change something first") { stage = .work }
                     .font(Tokens.Typography.label)
                     .foregroundStyle(Tokens.Palette.ink)
@@ -962,18 +1003,6 @@ struct GraderScreen: View {
     }
 
     // MARK: - Pieces
-
-    private var modelBadge: some View {
-        HStack(spacing: 5) {
-            Circle().frame(width: 4, height: 4)
-            Text(isBlind ? "Sonnet 5" : "Opus 5")
-                .font(Tokens.Typography.overline).fontWeight(.bold)
-        }
-        .foregroundStyle(Tokens.Palette.accent)
-        .padding(.horizontal, Tokens.Spacing.s)
-        .padding(.vertical, 3)
-        .background(Tokens.Palette.accentWash, in: Capsule())
-    }
 
     /// The grader's allowance, in the plan's own terms.
     ///

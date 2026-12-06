@@ -200,7 +200,7 @@ export async function generateBreakdown(
 export async function gradeWork(
   systemPrompt: string,
   userPrompt: string,
-  /** Chosen by the caller from the grading basis — see `gradeModelFor`. */
+  /** The caller passes `GRADE_MODEL`; recorded on the usage row as billed. */
   model: string,
 ): Promise<GenerationResult> {
   let usage: GenerationUsage | null = null;
@@ -211,7 +211,7 @@ export async function gradeWork(
       //
       // 4,000 was under it and this failed against the live endpoint: a
       // three-criterion history rubric asked for band distances truncated
-      // mid-object, and truncated JSON does not parse, so a full Opus call was
+      // mid-object, and truncated JSON does not parse, so a full marking call was
       // spent to return "Model output was not valid JSON". The normaliser caps
       // a comment at 1,200 characters and a quote at 400, so eight criteria is
       // ~3,400 tokens, feedback ~1,000, three improvements ~450. 8,000 clears

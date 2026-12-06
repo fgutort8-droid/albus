@@ -11,6 +11,7 @@ import {
   rubricCacheKey,
   selectCriteria,
   sha256,
+  statedTotal,
 } from "../_shared/grade_prompt.ts";
 import type { RubricContext } from "../_shared/prompt.ts";
 
@@ -143,6 +144,67 @@ Deno.test("a rubric with no marks produces comments and no invented numbers", ()
   }, BODY_ONLY);
   assertEquals(grade.overallMarks, null);
   assertEquals(grade.totalMarks, null);
+});
+
+// The rubric editor asks for the whole rubric's total, so the Grader no longer
+// asks for the scale again. A sheet pasted in as text has nowhere else to say
+// it, so the total has to reach the marker and the result.
+const PASTED_OUT_OF_30: RubricContext = {
+  ...BODY_ONLY,
+  body: "Marked holistically.",
+  totalMarks: 30,
+};
+
+Deno.test("a pasted rubric's total is the scale the marker is told", () => {
+  const user = buildGradeUserPrompt({
+    taskTitle: "Cold War essay",
+    taskType: "essay",
+    rubric: PASTED_OUT_OF_30,
+    work: "The Cold War began...",
+  });
+  assertStringIncludes(user, "The whole rubric is marked out of 30.");
+  // Albus's line, after the student's sheet rather than inside it.
+  assert(user.indexOf("out of 30") > user.indexOf("</student_rubric>"));
+});
+
+Deno.test("a pasted rubric's total wins over the model's", () => {
+  const grade = normaliseGrade({
+    total_marks: 100,
+    overall_marks: 21,
+    criteria: [{ code: null, name: "Overall", marks: 21, out_of: 30, comment: "Clear." }],
+    feedback: "Solid.",
+  }, PASTED_OUT_OF_30);
+  assertEquals(grade.totalMarks, 30);
+  assertEquals(grade.overallMarks, 21);
+});
+
+Deno.test("criteria with marks set the total, not the typed one", () => {
+  // The overall is the criteria's sum, so the total has to be too.
+  const typed: RubricContext = { ...RUBRIC, totalMarks: 100 };
+  assertEquals(statedTotal(typed), null);
+  const user = buildGradeUserPrompt({
+    taskTitle: "T",
+    taskType: "essay",
+    rubric: typed,
+    work: "Work.",
+  });
+  assert(!user.includes("marked out of"), "no second scale beside the criteria's");
+  assertEquals(rubricCacheKey(typed), rubricCacheKey(RUBRIC));
+});
+
+Deno.test("a total outside what the database allows is not passed on", () => {
+  assertEquals(statedTotal({ ...BODY_ONLY, totalMarks: 0 }), null);
+  assertEquals(statedTotal({ ...BODY_ONLY, totalMarks: 1001 }), null);
+  assertEquals(statedTotal({ ...BODY_ONLY, totalMarks: 2.5 }), null);
+  assertEquals(statedTotal({ ...BODY_ONLY, totalMarks: null }), null);
+  assertEquals(statedTotal(null), null);
+});
+
+Deno.test("a rubric's total changes the cache key only when it is used", () => {
+  assertEquals(rubricCacheKey(BODY_ONLY), rubricCacheKey({ ...BODY_ONLY, totalMarks: null }));
+  assert(
+    rubricCacheKey(PASTED_OUT_OF_30) !== rubricCacheKey({ ...PASTED_OUT_OF_30, totalMarks: 40 }),
+  );
 });
 
 Deno.test("an empty response is rejected rather than shown as a blank grade", () => {
