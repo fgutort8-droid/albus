@@ -12,7 +12,7 @@
   <header><a class="brand" href="/">Albus</a></header>
 
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated 6 December 2026</p>
+  <p class="updated">Last updated 7 December 2026</p>
 
   <p>Albus is an iPhone app that plans study time. This page explains what information it
      handles, why, who helps us run it, and the choices you have.</p>
@@ -25,6 +25,7 @@
       <li>When you ask for an AI plan or for marking, the text that request needs is sent to Anthropic,
           which runs the AI. Anthropic does not use API content for model training by default under its commercial terms.</li>
       <li>We don't save the full submission in our database. Saved feedback can include excerpts from your work.</li>
+      <li>Albus counts which features get used, for example that a task was added. The counts carry no name, no email, no account and nothing you write, and you can switch them off in Settings.</li>
       <li>No ads, no advertising identifier and no tracking across apps or websites.</li>
       <li>Apple handles payments. We never see your card or your Apple ID password.</li>
     </ul>
@@ -111,6 +112,18 @@
      If you sign in again with the same Apple ID, those requests still count towards your limits, so deleting
      your account can't reset them. We never keep the identifier itself.
      <em>Why: our legitimate interest in preventing abuse and keeping Albus affordable, including free.</em></p>
+  <h3>Usage counts</h3>
+  <p>To see which parts of Albus get used and where students stop, Albus counts a short list of events with PostHog:
+     the app was opened; onboarding finished; a task was added, of which kind (an essay, a lab report and so on) and whether the AI was allowed;
+     a plan was made, by the AI or on the phone; the plans screen was opened; a purchase was started or completed, for which plan;
+     a marking finished, whether it worked and whether it used a rubric; a focus timer ended and whether the step was ticked off.
+     Each count also carries the version of Albus and of iOS, the kind of device and a random code for that session, and nothing else. It does not carry your name, email address,
+     account, anything you wrote or uploaded, your device's name, your language or location, or your advertising identifier.
+     Counting starts once you have signed in. Our PostHog project is set to discard IP addresses and not to work out a location from them.
+     The counts are not tied to your account. They use a random code kept on your phone, which is replaced when you sign out or delete your account,
+     and no profile of you is built. Counting is on until you switch it off in Settings, under Analytics; with it off, nothing is sent.
+     <em>Why: our legitimate interest in improving Albus.</em></p>
+
   <h3>Reminders</h3>
   <p>Study reminders are scheduled on your phone. Albus does not use a push notification service.</p>
 
@@ -122,8 +135,8 @@
      on that phone, Albus asks before removing them.</p>
 
   <h2>3. What we don't do</h2>
-  <p>We don't show ads. We don't sell or share personal data for advertising. We don't use third-party
-     analytics for study activity, and we don't track you across other apps or websites. RevenueCat processes subscription activity as described above.</p>
+  <p>We don't show ads. We don't sell or share personal data for advertising. We don't use advertising
+     or marketing trackers, we don't track you across other apps or websites, and the only analytics are the anonymous usage counts described above. RevenueCat processes subscription activity as described above.</p>
 
   <h2>4. Who helps us run Albus</h2>
   <table>
@@ -132,6 +145,7 @@
     <tr><td>Anthropic</td><td>Runs the AI models behind plans and marking, on the text described above.
         Under its commercial terms, API content is not used for training by default. Provider retention is governed by its <a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">commercial data-retention policy</a>; deleting your Albus account does not immediately erase provider logs.</td></tr>
     <tr><td>RevenueCat</td><td>Confirms and tracks subscription purchases.</td></tr>
+    <tr><td>PostHog</td><td>Receives the anonymous usage counts described above. We use its EU Cloud, so the counts are stored in the EU.</td></tr>
     <tr><td>Apple</td><td>The App Store, payments, subscriptions and Sign in with Apple, under Apple's own privacy policy.</td></tr>
     <tr><td>Netlify</td><td>Hosts this website.</td></tr>
   </table>
@@ -150,6 +164,7 @@
     <li>The one-way code made from your Apple sign-in after you delete your account: each link to an AI request
         is removed by a daily cleanup once that request is 30 days old, so none is kept for more than about
         30 days after you delete.</li>
+    <li>Usage counts: about a year at PostHog, then deleted. They are not tied to your account, so deleting your account does not remove them and we cannot find yours to send back.</li>
     <li>Subscription records, and the log of changes to plans and payments: as long as accounting and tax law require.</li>
     <li>Payment events in the queue: their details for 30 days after they are applied; after that, only an identifier,
         a fingerprint and the outcome, which stop the same event being applied twice. An event that hasn't been
@@ -170,6 +185,7 @@
         content, but subscription records and queued payment events still carry the random identifier your
         account had, and so does RevenueCat's record of your purchases. Deleting your account does not cancel
         a subscription; cancel it first in your iPhone's Settings → your name → Subscriptions.</li>
+    <li><strong>Switch off usage counts</strong> in Settings, under Analytics. Nothing is sent after that.</li>
     <li><strong>Sign out</strong> in Settings → Account. Your account stays, and so do the tasks on that phone.</li>
     <li><strong>Remove Albus from your phone</strong> by deleting the app, which removes the copy stored there.
         Your account stays until you delete it.</li>
@@ -182,7 +198,7 @@
 
   <h2>7. Children</h2>
   <p>Albus is made for students, including teenagers. It asks for nothing beyond what Sign in with Apple
-     shares, shows no ads and does no tracking. You must be 13 or older to use it. If you are under 16, a parent or guardian must
+     shares, shows no ads and does no tracking; it only counts which features get used, without your name. You must be 13 or older to use it. If you are under 16, a parent or guardian must
      read this policy and agree to the <a href="/terms/">terms of service</a> for you.</p>
 
   <h2>8. Changes</h2>

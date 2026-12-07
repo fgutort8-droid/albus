@@ -25,6 +25,7 @@ enum PurchaseFlow {
                     attempts: Int = 10,
                     interval: Duration = .seconds(2)) async -> BuyResult {
         let before: EntitlementService.Tier = entitlements.isPaid ? entitlements.tier : .free
+        Analytics.shared.record(.purchaseStarted(tier: option.tier, period: option.period))
         switch await purchases.purchase(option) {
         case .purchased:
             // Apple moves a subscriber down a level at their next renewal,
@@ -34,6 +35,7 @@ enum PurchaseFlow {
             }
             if await entitlements.waitForPaidPlan(atLeast: option.tier,
                                                   attempts: attempts, interval: interval) {
+                Analytics.shared.record(.purchaseCompleted(tier: option.tier, period: option.period))
                 return .unlocked
             }
             // The webhook retries for hours, so a slow one still lands. Saying

@@ -1,5 +1,5 @@
 {
-  "originHash" : "f4d2db5013154d0ee7e7a9a8f5a154b08a7cfb9b4ded84e020d577388081b5f6",
+  "originHash" : "e0384618b76a4ceb6d22456ab95cce9a75ef0d76f6ad8090eace111c1bd38570",
   "pins" : [
     {
       "identity" : "opentelemetry-swift-core",
@@ -8,6 +8,14 @@
       "state" : {
         "revision" : "d77f1400f4c5738f04a1aec0a1246aec5240e9fa",
         "version" : "2.5.0"
+      }
+    },
+    {
+      "identity" : "posthog-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PostHog/posthog-ios.git",
+      "state" : {
+        "revision" : "a4deb7222130189d7cab89682fd3475ee0ed6e2d"
       }
     },
     {

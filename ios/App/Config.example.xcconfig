@@ -21,6 +21,14 @@ SUPABASE_PUBLISHABLE_KEY = sb_publishable_xxxxxxxxxxxxxxxxxxxx
 REVENUECAT_API_KEY =
 REVENUECAT_TEST_API_KEY =
 
+// ── PostHog ──────────────────────────────────────────────────────────────
+// Anonymous usage counts. The project token (phc_...) from PostHog → Settings
+// → Project, EU Cloud. Designed to ship inside an app; not a secret. NEVER the
+// personal API key (phx_...), which can read and change the whole account: the
+// app ignores anything not starting phc_. Leave it EMPTY and the app counts
+// nothing. Debug builds count nothing either way.
+POSTHOG_PROJECT_TOKEN =
+
 // ── Signed build ─────────────────────────────────────────────────────────
 // YES only once DEVELOPMENT_TEAM is set in project.yml and the app is signed
 // — see ios/README.md § "Signing is deliberately unset".

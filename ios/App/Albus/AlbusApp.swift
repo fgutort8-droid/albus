@@ -136,6 +136,8 @@ struct AlbusApp: App {
                     // tries to sync on its behalf.
                     await session.start(settling: deletion)
                     guard !deletion.requiresCleanup else { return }
+                    Analytics.shared.setSignedIn(session.userID != nil)
+                    Analytics.shared.record(.appOpened)
                     await signOutIfAppleRevoked()
                     // Only meaningful once signed in; refresh reads the
                     // caller's own row and no-ops otherwise.
@@ -151,11 +153,21 @@ struct AlbusApp: App {
                 .onChange(of: session.credentialRejected) { _, rejected in
                     deletion.adoptLostDeletion(credentialRejected: rejected)
                 }
+                // Counting starts once the student is signed in, having been
+                // told on the sign-in screen, and stops with the Settings
+                // switch or a sign-out (`Analytics`).
+                .onChange(of: session.userID) { _, id in
+                    Analytics.shared.setSignedIn(id != nil)
+                }
+                .onChange(of: preferences.analyticsAllowed) { _, allowed in
+                    Analytics.shared.setAllowed(allowed)
+                }
                 .onChange(of: scenePhase) { _, phase in
                     guard !deletion.requiresCleanup, session.userID != nil else { return }
                     switch phase {
                     case .active:
                         notifications.appDidBecomeActive()
+                        Analytics.shared.record(.appOpened)
                         catchUp()
                         // A pass launch could not renew, the phone being
                         // offline, is renewed now. A refused one surfaces
@@ -183,6 +195,9 @@ struct AlbusApp: App {
     /// Fresh services for whoever is signed in next, as after a deletion.
     @MainActor
     private func replaceAccountServices() {
+        // A new random id for whoever is next, so the counts of two accounts
+        // on one phone are never joined.
+        Analytics.shared.reset()
         coordinator = PlanCoordinator()
         entitlements = EntitlementService()
         focusSession = FocusSession()

@@ -4,6 +4,10 @@ Written 16 November 2026, checked against `main` at `1509386` with the open
 pull requests merged on top, and against the privacy policy dated 4 November
 (`website/privacy/index.html`). Production settings were not inspected.
 
+**Updated 7 December 2026 for PostHog usage counts** (`Analytics.swift`): one
+more data type, Other Usage Data, and a second purpose on Product Interaction.
+The policy is dated 7 December. Nothing else on this page changed.
+
 App Store Connect asks these in order. Each answer below says what to tick.
 
 ## 1. Data collection
@@ -12,7 +16,7 @@ App Store Connect asks these in order. Each answer below says what to tick.
 
 ## 2. Data types to tick
 
-Tick exactly these eight. They are the eight in the app's privacy manifest
+Tick exactly these nine. They are the nine in the app's privacy manifest
 (`ios/App/Albus/PrivacyInfo.xcprivacy`), which `scripts/verify-app-privacy.py`
 checks against the built app.
 
@@ -23,7 +27,8 @@ checks against the built app.
 | Identifiers | **User ID** | The account's random identifier, and the identifier Apple makes for Albus. RevenueCat is given the account identifier too. The Apple refresh token kept at sign-in (in Vault, encrypted) belongs here too: it is tied to the account, used only to revoke Sign in with Apple when the account is deleted, and deleted with it. After a deletion, an HMAC of the Apple identifier (pepper in Vault) stays linked to the deleted account's AI request records from its last 30 days, until each is 30 days old, so signing in again with the same Apple ID cannot reset limits. |
 | Identifiers | **Device ID** | The identifier Apple gives apps from one developer (IDFV), sent to stop repeated free accounts and stored only as a keyed one-way code. Not the advertising identifier. |
 | Purchases | **Purchase History** | Subscription product, dates, status and transaction identifiers, from RevenueCat. |
-| Usage Data | **Product Interaction** | A record of each AI request: its kind, model, size and cost, used to apply plan limits and to cap spending. No content. |
+| Usage Data | **Product Interaction** | A record of each AI request: its kind, model, size and cost, used to apply plan limits and to cap spending. No content. Also, since 7 Dec 2026, the anonymous usage counts sent to PostHog (a task was added, a plan was made, the plans screen opened, a purchase, a marking, a focus timer). Those carry no name, account or content. |
+| Usage Data | **Other Usage Data** | The version of Albus and of iOS, the kind of device and a random session code, which ride on each PostHog usage count. PostHog's own manifest declares this type, so Albus does too. |
 | Diagnostics | **Other Diagnostic Data** | Short security and error records: which feature, an error code, a refusal kind. No content. |
 | Other Data | **Other Data Types** | The network part of the IP address, stored only as a keyed one-way code, for abuse prevention. |
 
@@ -36,21 +41,33 @@ they are not ticked:
 | Photos or Videos | A photo or PDF is turned into text on the phone (`WorkExtractor`). Only the text is sent. |
 | Coarse Location | The IP address is shortened and hashed, never turned into a place. |
 | Customer Support | There is no support form in the app. A support email goes through the student's own mail app. See the note at the end. |
-| Other Usage Data | Study-time records (`CompletionRecord`) and reminder history stay on the phone. |
-| Crash Data, Performance Data | No crash reporter or analytics SDK. Supabase's SDK includes OpenTelemetry's API only to pass a trace header from a span the app starts; Albus starts none and has no exporter. |
+| Crash Data, Performance Data | No crash reporter. PostHog's crash capture is off (`errorTrackingConfig.autoCapture = false`). Supabase's SDK includes OpenTelemetry's API only to pass a trace header from a span the app starts; Albus starts none and has no exporter. |
 | Browsing History, Search History | Study tools open in the browser outside Albus. Searching the tool list happens on the phone. |
 | Payment Info | Apple takes the payment. Albus never sees card details. |
 
 ## 3. For each ticked type
 
 App Store Connect asks three questions per type. The answers are the same for
-all eight:
+the first seven, which are everything except the two Usage Data types:
 
 | Question | Answer |
 | --- | --- |
 | Purposes | **App Functionality** only. Not Analytics, not Product Personalization, not Developer's Advertising or Marketing, not Third-Party Advertising. |
 | Is it linked to the user's identity? | **Yes.** Every one is stored with, or can be matched to, the account. Hashing the device identifier or the IP address does not make it unlinked, because the code is kept with the account. |
 | Is it used for tracking? | **No.** Nothing is combined with other companies' data for advertising, and nothing goes to a data broker. |
+
+The two Usage Data types differ, because of PostHog:
+
+| Type | Purposes | Linked? | Tracking? |
+| --- | --- | --- | --- |
+| Product Interaction | **App Functionality** and **Analytics** | **Yes.** App Store Connect takes one answer per type, and the AI request records on this type are linked. The PostHog counts themselves are not: no `identify` call, no person profile, a random id replaced on sign-out. | **No.** |
+| Other Usage Data | **Analytics** only | **No.** Not tied to the account. | **No.** |
+
+PostHog's counts are first-party analytics. They are not combined with other
+companies' data and PostHog is not given anything to build a profile (it is
+configured with `personProfiles = .never`), so they are not tracking in
+Apple's sense and `NSPrivacyTracking` stays false. The sign-in screen tells
+the student before the first count and Settings → Analytics switches it off.
 
 Why App Functionality covers the security and cost records: Apple's
 definition includes preventing fraud, implementing security measures and
@@ -60,6 +77,14 @@ minimising server costs.
 
 The answers above already include them.
 
+- **PostHog** (EU Cloud, `eu.i.posthog.com`): receives the usage counts in
+  `AnalyticsEvent`, nothing else. Only those nine event names and a short list
+  of properties leave the phone (`AnalyticsFilter`), and the device's name,
+  language, screen size and network are stripped. Its own manifest declares
+  Product Interaction and Other Usage Data, unlinked, for Analytics; the app's
+  matches. Session replay, surveys, crash capture, screen views and autocapture
+  are off. Needs "Discard client IP data" switched on in the PostHog project
+  (a setting on PostHog's side, which cannot be checked from the repo).
 - **RevenueCat**: its SDK's own manifest declares Purchase History only. In
   Albus it is linked, because RevenueCat is given the account identifier
   (`PurchaseService.identify`).
@@ -92,8 +117,10 @@ a "contact us" screen that sends from inside the app, tick Customer Support
 
 The App Store's privacy summary will read roughly: "Data Linked to You:
 Contact Info, User Content, Identifiers, Purchases, Usage Data, Diagnostics,
-Other Data" and "Data Used to Track You: none". That matches the policy's
-"No ads, no advertising identifier and no tracking across apps or websites".
+Other Data", "Data Not Linked to You: Usage Data" and "Data Used to Track You:
+none". That matches the policy's "No ads, no advertising identifier and no
+tracking across apps or websites".
 
-Re-check this page if any of these change: a new SDK, a support form, crash
-reporting, or anything that sends a photo or file instead of its text.
+Re-check this page if any of these change: a new SDK, a new `AnalyticsEvent`,
+a support form, crash reporting, or anything that sends a photo or file
+instead of its text.

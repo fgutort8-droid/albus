@@ -49,11 +49,19 @@ struct SignInScreen: View {
                     .padding(.bottom, Tokens.Spacing.xl)
                 }
 
-                if !savingAccount {
-                    agreementFootnote
-                        .padding(.horizontal, Tokens.Spacing.xl)
-                        .padding(.bottom, Tokens.Spacing.l)
+                // Shown whichever way the student signs in, saving an old
+                // account included: the first count follows the sign-in.
+                VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
+                    Text(Self.analyticsNotice)
+                        .font(Tokens.Typography.caption)
+                        .foregroundStyle(Tokens.Palette.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !savingAccount {
+                        agreementFootnote
+                    }
                 }
+                .padding(.horizontal, Tokens.Spacing.xl)
+                .padding(.bottom, Tokens.Spacing.l)
             }
         }
         .confirmationDialog(SignInError.appleIDInUse.message ?? "", isPresented: conflictShown,
@@ -192,6 +200,12 @@ struct SignInScreen: View {
     /// ends in the two documents, on the line below.
     static let agreement = "By continuing, you confirm you're 13 or older, with a parent's or "
         + "guardian's agreement if you're under 16, and you accept"
+
+    /// Said before the first count (`Analytics` starts only once the student
+    /// is signed in), and on the screen the student reads before signing in.
+    /// Settings has the switch.
+    static let analyticsNotice = "Albus counts which features get used, never your name or what "
+        + "you write. You can switch this off in Settings."
 
     /// The documents are buttons, as in Settings, not links inside the
     /// sentence: iOS 18 does not expose a sentence's links as separate

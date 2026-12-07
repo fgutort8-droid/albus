@@ -133,6 +133,7 @@ final class FocusSession {
         session.interruptions = interruptions
         session.endedAt = .now
         session.sessionState = completedWork ? .completed : .scheduled
+        Analytics.shared.record(.focusSessionFinished(stepDone: completedWork))
 
         if completedWork, let subtask = session.subtask {
             // Re-flows the rest of the plan around what actually happened.

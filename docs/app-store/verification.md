@@ -7,9 +7,12 @@ system was read or written, no account was made, and no paid AI call was made.
 ## Privacy manifest
 
 `ios/App/Albus/PrivacyInfo.xcprivacy` declares tracking false, no tracking
-domains, eight collected data types (all linked, all App Functionality, none
-for tracking), and one required-reason API: user defaults, reason `CA92.1`
-(the app's own storage). The answers in `app-privacy.md` are the same eight.
+domains, nine collected data types (none for tracking), and one
+required-reason API: user defaults, reason `CA92.1` (the app's own storage).
+The answers in `app-privacy.md` are the same nine. Until 7 December 2026 it was
+eight, all linked and all App Functionality; PostHog usage counts added a
+second purpose, Analytics, to Product Interaction and one unlinked type, Other
+Usage Data.
 
 The bundle verifier was run against the latest simulator build (from
 `fix/marking-capacity-message`, which is `main` plus one Swift file):

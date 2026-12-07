@@ -281,6 +281,7 @@ struct OnboardingFlow: View {
                 Task {
                     await NotificationScheduler().requestPermission()
                     preferences.markOnboarded()
+                    Analytics.shared.record(.onboardingDone)
                 }
             }
                 .padding(.horizontal, Tokens.Spacing.xl)

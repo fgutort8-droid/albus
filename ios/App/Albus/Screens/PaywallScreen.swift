@@ -213,6 +213,7 @@ struct PaywallScreen: View {
         #endif
         .onChange(of: plan) { _, _ in notice = nil }
         .onChange(of: period) { _, _ in notice = nil }
+        .onAppear { Analytics.shared.record(.paywallViewed) }
     }
 
     // MARK: - Intro

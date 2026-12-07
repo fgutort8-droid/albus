@@ -38,6 +38,7 @@ struct SettingsScreen: View {
                 profileSection($preferences)
                 if !courses.isEmpty { subjectsSection }
                 aiSection
+                analyticsSection
                 notificationsSection
                 accountSection
                 aboutSection
@@ -317,6 +318,33 @@ struct SettingsScreen: View {
                             .foregroundStyle(Tokens.Palette.ink)
                         Text("Sends what each one needs to Anthropic, which runs the AI. "
                              + "Off, your phone still plans your study sessions; marking needs it.")
+                            .font(Tokens.Typography.caption)
+                            .foregroundStyle(Tokens.Palette.inkMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(Tokens.Palette.accent)
+            }
+        }
+    }
+
+    // MARK: - Analytics
+
+    /// On until the student switches it off: Albus counts which features get
+    /// used (`Analytics`), with no name, no account and nothing they wrote. The
+    /// sign-in screen says so before the first count; this is where it stops.
+    private var analyticsSection: some View {
+        VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
+            SectionHeader(label: "Analytics") { EmptyView() }
+            GlassCard {
+                Toggle(isOn: Binding(get: { preferences.analyticsAllowed },
+                                     set: { preferences.analyticsAllowed = $0 })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Share usage counts")
+                            .font(Tokens.Typography.body)
+                            .foregroundStyle(Tokens.Palette.ink)
+                        Text("Counts which features get used, never your name, your account "
+                             + "or anything you write. Off, nothing is counted.")
                             .font(Tokens.Typography.caption)
                             .foregroundStyle(Tokens.Palette.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
