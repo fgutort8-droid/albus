@@ -162,6 +162,14 @@ final class MarkingCoordinator {
         }
 
         lastOutcome = outcome
+        switch outcome {
+        case .marked:
+            Analytics.shared.record(.markingFinished(succeeded: true, withRubric: rubric != nil))
+        case .failed:
+            Analytics.shared.record(.markingFinished(succeeded: false, withRubric: rubric != nil))
+        case .discarded:
+            break
+        }
         if case .marked(let id) = outcome {
             announce(id, title: title)
         }

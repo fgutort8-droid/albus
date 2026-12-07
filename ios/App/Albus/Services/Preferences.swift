@@ -61,6 +61,7 @@ final class Preferences {
         static let weekendStart = "albus.profile.weekendStart"
         static let weekendEnd = "albus.profile.weekendEnd"
         static let aiAllowed = "albus.ai.allowed"
+        static let analyticsAllowed = "albus.analytics.allowed"
         static let daysOff = "albus.profile.daysOff"
         static let notify = "albus.notify.enabled"
         static let serious = "albus.notify.serious"
@@ -104,6 +105,7 @@ final class Preferences {
         // (`-albus.ai.allowed NO`, as the UI tests do) arrives as text, which
         // `as? Bool` would read as unanswered.
         aiAllowed = defaults.object(forKey: Key.aiAllowed) == nil ? nil : defaults.bool(forKey: Key.aiAllowed)
+        analyticsAllowed = Self.storedAnalyticsAllowed(defaults)
 
         let fallback = NotificationSettings.default
         // `bool(forKey:)` on an unset key is false, which would ship every new
@@ -184,6 +186,20 @@ final class Preferences {
 
     /// Whether an AI plan or marking may be asked for now.
     var mayUseAI: Bool { aiAllowed == true }
+
+    /// Whether Albus may count which of its features get used, with no name,
+    /// no account and nothing the student wrote (`Analytics`). On until the
+    /// student switches it off in Settings. A device setting like the
+    /// notification ones: deleting an account does not turn it back on.
+    var analyticsAllowed: Bool {
+        didSet { defaults.set(analyticsAllowed, forKey: Key.analyticsAllowed) }
+    }
+
+    /// Read before a `Preferences` exists, as the app starts. An unset key is
+    /// on; `bool(forKey:)` would read it as off.
+    nonisolated static func storedAnalyticsAllowed(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: Key.analyticsAllowed) as? Bool ?? true
+    }
 
     private func store(_ value: Any?, _ key: String) {
         if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }

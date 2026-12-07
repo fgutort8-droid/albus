@@ -262,7 +262,10 @@ final class PlanCoordinator {
         // titles show as skeletons until the AI's arrive, for at most
         // `refiningDisplayLimit`.
         planLocally(assignment, context: context, availability: availability, now: now)
+        Analytics.shared.record(.taskAdded(type: TaskType(rawValue: draft.taskType) ?? .other,
+                                           aiAllowed: useAI))
         guard useAI else {
+            Analytics.shared.record(.planMade(source: .phone))
             localPlanReasons[assignment.id] = .aiOff
             status = .plannedLocally(note: Self.aiOffNote, suggestsUpgrade: false)
             return
@@ -306,6 +309,7 @@ final class PlanCoordinator {
             // Server-assigned id, so a later sync can match rows rather than
             // guessing by title.
             current.remoteID = result.assignmentID
+            if !result.steps.isEmpty { Analytics.shared.record(.planMade(source: .ai)) }
 
             if !result.steps.isEmpty, !claimed.contains(id), snapshot(of: current) == localPlan {
                 replaceSteps(of: current, with: result.steps, context: context)
@@ -323,6 +327,7 @@ final class PlanCoordinator {
 
         } catch let failure as PlanService.Failure where failure.plansLocally {
             guard !accountWasDeleted else { return }
+            Analytics.shared.record(.planMade(source: .phone))
             // The phone's plan is already in place.
             localPlanReasons[id] = failure.localPlanReason
             status = .plannedLocally(note: failure.localPlanNote,
@@ -354,6 +359,7 @@ final class PlanCoordinator {
             fail(failure == .quotaReached ? .taskLimit : .refused(refusal, kept: false), message: refusal)
         } catch {
             guard !accountWasDeleted else { return }
+            Analytics.shared.record(.planMade(source: .phone))
             localPlanReasons[id] = .unavailable
             status = .plannedLocally(note: PlanService.Failure.unavailable.localPlanNote,
                                      suggestsUpgrade: false)

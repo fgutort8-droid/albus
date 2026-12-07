@@ -33,6 +33,13 @@ packages:
   RevenueCat:
     url: https://github.com/RevenueCat/purchases-ios-spm.git
     revision: d654b8b85143c29e5bb73d0ff92f5f5766fbbedc # 5.91.0
+  # Anonymous usage counts (`Analytics.swift`). Pinned to 3.98.2, the last 3.x
+  # release, on purpose: 4.x declares swift-tools-version 6.2, which the Xcode
+  # 16.4 that CI runs cannot read, and its default package traits would compile
+  # in crash reporting, session replay and surveys, none of which Albus uses.
+  PostHog:
+    url: https://github.com/PostHog/posthog-ios.git
+    revision: a4deb7222130189d7cab89682fd3475ee0ed6e2d # 3.98.2
 
 settings:
   base:
@@ -69,6 +76,8 @@ targets:
         product: Supabase
       - package: RevenueCat
         product: RevenueCat
+      - package: PostHog
+        product: PostHog
     configFiles:
       Debug: App/Config.xcconfig
       Release: App/Config.xcconfig
@@ -85,6 +94,9 @@ targets:
         # RevenueCat's public SDK keys. Empty means this build cannot buy.
         REVENUECAT_API_KEY: $(REVENUECAT_API_KEY)
         REVENUECAT_TEST_API_KEY: $(REVENUECAT_TEST_API_KEY)
+        # PostHog's EU project token (phc_...). Public by design, like the
+        # RevenueCat keys above. Empty means this build counts nothing.
+        POSTHOG_PROJECT_TOKEN: $(POSTHOG_PROJECT_TOKEN)
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         # The app talks only to Supabase over HTTPS; no cleartext exceptions.
