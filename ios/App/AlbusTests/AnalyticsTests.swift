@@ -30,10 +30,18 @@ struct AnalyticsTests {
 
     private static let token = "phc_testtoken"
 
-    private func make(token: String? = Self.token, allowed: Bool = true,
+    private func freshDefaults() -> UserDefaults {
+        UserDefaults(suiteName: "albus.tests.analytics.\(UUID().uuidString)")!
+    }
+
+    /// `noticeSeen` is true unless a test is about the notice: the sign-in
+    /// screen has shown its line.
+    private func make(token: String? = Self.token, allowed: Bool = true, noticeSeen: Bool = true,
                       now: @escaping () -> Date = { .now }) -> (Analytics, RecordingSink) {
         let sink = RecordingSink()
-        return (Analytics(sink: sink, token: token, allowed: allowed, now: now), sink)
+        let defaults = freshDefaults()
+        defaults.set(noticeSeen, forKey: Analytics.noticeSeenKey)
+        return (Analytics(sink: sink, token: token, allowed: allowed, defaults: defaults, now: now), sink)
     }
 
     // MARK: - Whether a build counts at all
@@ -99,6 +107,33 @@ struct AnalyticsTests {
         // Signing in again does not set PostHog up a second time.
         analytics.setSignedIn(true)
         #expect(sink.starts.count == 1)
+    }
+
+    @Test("a student who never saw the sign-in notice is not counted, even signed in")
+    func silentUntilTheNoticeIsShown() {
+        // A session restored when Albus updates goes straight to Home, so
+        // being signed in does not prove the notice was seen.
+        let (analytics, sink) = make(noticeSeen: false)
+        analytics.setSignedIn(true)
+        analytics.record(.onboardingDone)
+        #expect(sink.starts.isEmpty)
+        #expect(sink.captured.isEmpty)
+        #expect(analytics.isRunning == false)
+
+        analytics.noticeWasShown()
+        #expect(sink.starts.count == 1)
+        analytics.record(.onboardingDone)
+        #expect(sink.captured.map(\.name) == ["onboarding_done"])
+    }
+
+    @Test("the notice is remembered, so it is asked once")
+    func noticeIsRemembered() {
+        let defaults = freshDefaults()
+        let first = Analytics(sink: RecordingSink(), token: Self.token, allowed: true, defaults: defaults)
+        #expect(first.hasSeenNotice == false)
+        first.noticeWasShown()
+        let second = Analytics(sink: RecordingSink(), token: Self.token, allowed: true, defaults: defaults)
+        #expect(second.hasSeenNotice == true)
     }
 
     @Test("a student who switched it off is never counted, and PostHog never starts")

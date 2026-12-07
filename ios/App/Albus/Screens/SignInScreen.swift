@@ -64,6 +64,9 @@ struct SignInScreen: View {
                 .padding(.bottom, Tokens.Spacing.l)
             }
         }
+        // The line above the terms has now been shown, which is what lets
+        // `Analytics` start once the student is signed in.
+        .onAppear { Analytics.shared.noticeWasShown() }
         .confirmationDialog(SignInError.appleIDInUse.message ?? "", isPresented: conflictShown,
                             titleVisibility: .visible) {
             Button("Sign in to that account", role: .destructive) { switchAccounts() }

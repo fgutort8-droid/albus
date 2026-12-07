@@ -178,11 +178,14 @@ protocol AnalyticsSink: AnyObject {
 ///
 /// 1. the build has a project token (`AnalyticsConfig`),
 /// 2. the student has not switched it off in Settings (`Preferences`), and
-/// 3. the student is signed in, so they have been shown the line on the sign-in
-///    screen that says Albus counts which features get used.
+/// 3. the student is signed in, and
+/// 4. the sign-in screen has shown them the line that says Albus counts which
+///    features get used (`noticeWasShown`).
 ///
-/// Until all three hold, PostHog is not even started: nothing is stored on the
-/// phone for it and nothing is sent.
+/// Until all four hold, PostHog is not even started: nothing is stored on the
+/// phone for it and nothing is sent. Signed in is not proof of the fourth: a
+/// student whose session is restored when Albus updates never meets the
+/// sign-in screen, so they are not counted until they next do.
 ///
 /// The counts are never tied to an account. `identify` is never called, no
 /// person profile is made, and the random id PostHog keeps on the phone is
@@ -191,27 +194,44 @@ protocol AnalyticsSink: AnyObject {
 final class Analytics {
     static let shared = Analytics()
 
+    /// Remembers that the sign-in screen has shown its notice on this phone.
+    static let noticeSeenKey = "albus.analytics.noticeSeen"
+
     private let sink: AnalyticsSink
     private let token: String?
+    private let defaults: UserDefaults
     private let now: () -> Date
 
     private(set) var isAllowed: Bool
     private(set) var isSignedIn = false
+    private(set) var hasSeenNotice: Bool
     private var started = false
     private var lastOpened: Date?
 
     init(sink: AnalyticsSink = PostHogSink(),
          token: String? = AnalyticsConfig.token(),
          allowed: Bool = Preferences.storedAnalyticsAllowed(),
+         defaults: UserDefaults = .standard,
          now: @escaping () -> Date = { .now }) {
         self.sink = sink
         self.token = token
         self.isAllowed = allowed
+        self.defaults = defaults
+        self.hasSeenNotice = defaults.bool(forKey: Self.noticeSeenKey)
         self.now = now
     }
 
     /// Whether events are being counted right now.
-    var isRunning: Bool { token != nil && isAllowed && isSignedIn }
+    var isRunning: Bool { token != nil && isAllowed && isSignedIn && hasSeenNotice }
+
+    /// The sign-in screen is on screen, with the line that says what is
+    /// counted. Remembered, so it is asked once.
+    func noticeWasShown() {
+        guard !hasSeenNotice else { return }
+        hasSeenNotice = true
+        defaults.set(true, forKey: Self.noticeSeenKey)
+        apply()
+    }
 
     func setAllowed(_ allowed: Bool) {
         isAllowed = allowed
@@ -262,6 +282,20 @@ final class Analytics {
 
 @MainActor
 final class PostHogSink: AnalyticsSink {
+    private var sdk: PostHogSDK = .shared
+    private let isolated: Bool
+    private let tune: (PostHogConfig) -> Void
+
+    /// - Parameters:
+    ///   - isolated: for tests, which then run the real SDK on a private
+    ///     instance, so the shared one is never touched.
+    ///   - tune: for tests only, which change where the SDK sends (an
+    ///     intercepted session) and how quickly. It runs after every privacy
+    ///     setting below, so it can't be what keeps them in place.
+    init(isolated: Bool = false, tune: @escaping (PostHogConfig) -> Void = { _ in }) {
+        self.isolated = isolated
+        self.tune = tune
+    }
 
     func start(token: String, host: String) {
         let config = PostHogConfig(projectToken: token, host: host)
@@ -290,22 +324,32 @@ final class PostHogSink: AnalyticsSink {
             return event
         }
 
-        PostHogSDK.shared.setup(config)
+        tune(config)
+        if isolated {
+            sdk = PostHogSDK.with(config)
+        } else {
+            sdk.setup(config)
+        }
     }
 
     func capture(_ name: String, properties: [String: Any]) {
-        PostHogSDK.shared.capture(name, properties: properties)
+        sdk.capture(name, properties: properties)
     }
 
     func setOptedOut(_ optedOut: Bool) {
         if optedOut {
-            PostHogSDK.shared.optOut()
+            sdk.optOut()
         } else {
-            PostHogSDK.shared.optIn()
+            sdk.optIn()
         }
     }
 
     func reset() {
-        PostHogSDK.shared.reset()
+        sdk.reset()
+    }
+
+    /// For tests: sends what is queued now.
+    func flush() {
+        sdk.flush()
     }
 }

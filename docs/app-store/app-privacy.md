@@ -83,8 +83,15 @@ The answers above already include them.
   language, screen size and network are stripped. Its own manifest declares
   Product Interaction and Other Usage Data, unlinked, for Analytics; the app's
   matches. Session replay, surveys, crash capture, screen views and autocapture
-  are off. Needs "Discard client IP data" switched on in the PostHog project
-  (a setting on PostHog's side, which cannot be checked from the repo).
+  are off. Counting starts only after the sign-in screen has shown its notice
+  (`Analytics.noticeWasShown`), so a student whose session is restored when
+  Albus updates is not counted until they next sign in. Needs "Discard client IP data" switched on in the PostHog project
+  (a setting on PostHog's side, which cannot be checked from the repo). The
+  SDK also downloads its own settings from `eu-assets.i.posthog.com` (a GET
+  with the project token in the address and no body; 3.98.2 has no switch for
+  it). `AnalyticsOutgoingTests` pins that this is the only request besides
+  event batches to `eu.i.posthog.com`; the privacy policy says it shows the
+  IP address for that moment.
 - **RevenueCat**: its SDK's own manifest declares Purchase History only. In
   Albus it is linked, because RevenueCat is given the account identifier
   (`PurchaseService.identify`).
