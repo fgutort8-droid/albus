@@ -71,7 +71,7 @@ YOUR MARK SCHEMES
 
 MARKING, ON PLUS AND PRO
 • Paste your work, import a PDF or choose a photo. The text is read on your phone and sent for marking; the file or photo is not.
-• With a rubric, Albus returns an estimated mark out of its total, a comment on each criterion and what to improve. If every criterion has its own marks, you can choose which criteria to mark. Without a rubric, it gives feedback without a mark.
+• With a rubric, Albus returns an estimated mark out of the rubric's marks, a comment on each criterion and what to improve. If every criterion has its own marks, you can choose which criteria to mark. Without a rubric, it gives feedback without a mark.
 • A mark from Albus is an estimate to help you improve. It is not your teacher's or an exam board's grade.
 
 STUDY TOOLS
@@ -110,7 +110,7 @@ Terms of use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 | "Choose a photo" | The Grader opens the photo library (`photosPicker`), not the camera. Its two photo rows read "Choose a photo" and "Choose a photo of a rubric" (audit finding A13, fixed). `GraderPhotoRowTests` fails if a row promises a camera. |
 | Estimated mark, a comment per criterion, what to improve | `grade_prompt.ts`, `GradeResultView`. Without a rubric the server strips marks. |
 | Choose which criteria to mark | The Grader's "Criteria to mark" list (#66), shown only when the rubric has two or more criteria and each carries 1 to 1000 marks (`GraderScreen.canNarrow`, #78); the total covers only the ticked criteria. |
-| A rubric is marked out of its total | The editor requires "Total marks" (`RubricDraft.isSavable`, #77). The Grader marks out of it (`Rubric.markedOutOf`) and never asks for a scale (#78); an older rubric without one gets "Add its total", which opens its editor. |
+| A rubric is marked out of its marks | The editor requires "Total marks" (`RubricDraft.isSavable`, #77). A marking comes back out of the sum of the marked criteria's own marks when any carry marks, and out of the entered total only otherwise or when the whole rubric is marked with none (`Rubric.markedOutOf`, which mirrors `statedTotal` in `grade_prompt.ts`). The Grader never asks for a scale (#78). An older rubric without a total gets "Add its total", which opens its editor. |
 | More than 200 study tools | 221 (`StudyTool`, counted 27 November; the file has not changed since, checked 7 December); `ToolCatalogTests` requires at least 200. |
 | Plan limits | `public.plans` (`0034_three_plans.sql`, `20260915120000`) and the paywall's own list (`PaywallScreen` `lines`), which match. |
 | Fair use | `20260916090000_tighten_fair_use_ceilings.sql`; the hourly and daily limits in `public.plans`. |
@@ -225,7 +225,7 @@ OTHER THINGS YOU MAY NOTICE
 
 The notes are 3,944 characters; App Store Connect allows 4,000, so there is
 little room left: cut something before adding anything. The description is
-3,068 of 4,000.
+3,077 of 4,000.
 
 Before pasting, check against the submitted build:
 
