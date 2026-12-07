@@ -1,11 +1,12 @@
 # App Store listing and review notes
 
-Written 16 November 2026. Re-checked on 27 November against `main` at
-`33128e0`, the code in build 1.0 (3) plus server-only #70. Since the first
-version, #60 (exam type), #61 (purchase confirmation), #64–#67 (Grader
-criteria, AI permission, free hours) and #68 (hold to delete) changed what a
-student and a reviewer see. If the submitted build is newer than `33128e0`,
-re-check the review notes against it.
+Written 16 November 2026. Re-checked on 7 December against `main` at
+`2fa6c26`, the code in build 1.0 (6). Since the first version, #60 (exam
+type), #61 (purchase confirmation), #64–#67 (Grader criteria, AI permission,
+free hours), #68 (hold to delete), #77 (a rubric's total is required, marking
+on Sonnet) and #78 (no scale question) changed what a student and a reviewer
+see. If the submitted build is newer than `2fa6c26`, re-check the review notes
+against it.
 
 Text in a code block is ready to paste into App Store Connect. Lengths were
 counted, not estimated.
@@ -23,8 +24,8 @@ counted, not estimated.
 | Marketing URL (optional) | `https://albus-app.netlify.app/` | |
 | Licence agreement | Apple's standard one. Do not upload a custom one: the app and the terms page both say Apple's standard licence applies (`AppLinks.swift`, `website/terms/index.html`). | |
 
-The website is live and matches `main` at `33128e0` (published 26 November;
-privacy dated 26 November 2026). Publish it again after any website change.
+The website is live and matches `main` at `2fa6c26` (published 7 December;
+privacy dated 6 December 2026). Publish it again after any website change.
 
 ## Promotional text
 
@@ -66,11 +67,11 @@ ONE STEP AT A TIME
 • Reminders for deadlines and for the day's first session are scheduled on your phone, with quiet hours you choose.
 
 YOUR MARK SCHEMES
-• Save the rubrics and mark schemes your teachers give you, and attach one to a task so its AI plan follows the criteria.
+• Save the rubrics and mark schemes your teachers give you, with the total marks they are out of, and attach one to a task so its AI plan follows the criteria.
 
 MARKING, ON PLUS AND PRO
 • Paste your work, import a PDF or choose a photo. The text is read on your phone and sent for marking; the file or photo is not.
-• With a rubric, choose which criteria to mark. Albus returns an estimated mark, a comment on each criterion and what to improve. Without one, it gives feedback without a mark.
+• With a rubric, Albus returns an estimated mark out of its total, a comment on each criterion and what to improve. If every criterion has its own marks, you can choose which criteria to mark. Without a rubric, it gives feedback without a mark.
 • A mark from Albus is an estimate to help you improve. It is not your teacher's or an exam board's grade.
 
 STUDY TOOLS
@@ -108,8 +109,9 @@ Terms of use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 | Text read on the phone; file or photo not sent | `WorkExtractor`; `GradingService.Request` carries text only. |
 | "Choose a photo" | The Grader opens the photo library (`photosPicker`), not the camera. Its two photo rows read "Choose a photo" and "Choose a photo of a rubric" (audit finding A13, fixed). `GraderPhotoRowTests` fails if a row promises a camera. |
 | Estimated mark, a comment per criterion, what to improve | `grade_prompt.ts`, `GradeResultView`. Without a rubric the server strips marks. |
-| Choose which criteria to mark | The Grader's "Criteria to mark" list (#66); the total covers only the ticked criteria. |
-| More than 200 study tools | 221 (`StudyTool`, counted 27 November); `ToolCatalogTests` requires at least 200. |
+| Choose which criteria to mark | The Grader's "Criteria to mark" list (#66), shown only when the rubric has two or more criteria and each carries 1 to 1000 marks (`GraderScreen.canNarrow`, #78); the total covers only the ticked criteria. |
+| A rubric is marked out of its total | The editor requires "Total marks" (`RubricDraft.isSavable`, #77). The Grader marks out of it (`Rubric.markedOutOf`) and never asks for a scale (#78); an older rubric without one gets "Add its total", which opens its editor. |
+| More than 200 study tools | 221 (`StudyTool`, counted 27 November; the file has not changed since, checked 7 December); `ToolCatalogTests` requires at least 200. |
 | Plan limits | `public.plans` (`0034_three_plans.sql`, `20260915120000`) and the paywall's own list (`PaywallScreen` `lines`), which match. |
 | Fair use | `20260916090000_tighten_fair_use_ceilings.sql`; the hourly and daily limits in `public.plans`. |
 | Tasks stay on the phone | `LocalAccount`; nothing downloads tasks. |
@@ -125,7 +127,9 @@ Terms of use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 - No IB, AP or exam-board names. Albus is no longer an IB product.
 - Nothing about syncing tasks between devices.
 - No promise about how fast or how available marking is. See audit finding A2:
-  at launch the shared AI budget allows about five rubric markings a day.
+  at launch the shared AI budget allowed about five to eight rubric markings a
+  day; marking has run on Sonnet since #77, which should allow several times
+  more (an estimate, not measured).
 
 ## Subscriptions
 
@@ -153,8 +157,15 @@ replaces the wording in the owner's steps of September, which said "Unlimited
 AI plans".
 
 Each product needs a review screenshot: a capture of the paywall with that
-plan's card selected. The ones in `Albus AI/3 App Store/Review screenshots/`
-predate **(#48)**, so retake them from the submitted build.
+plan's card selected. Taken on 7 December 2026 from `main` at `2fa6c26` (the
+code in build 1.0 (6)) and saved in
+`Albus AI/3 App Store/Review screenshots/Build 6 (7 Dec)/` as `plus-monthly.png`,
+`plus-yearly.png`, `pro-monthly.png` and `pro-yearly.png`, each 1320 × 2868
+with no transparency. They show the App Store's own prices, in US dollars
+because the simulator's store is the US one (Plus $8.99 a month or $89.99 a
+year, Pro $14.99 or $149.99), with Free as the current plan and the button
+reading "Start 3 days free". The two September files beside them predate
+**(#48)** and are out of date. How they were taken is in `screenshots.md`.
 
 Each product has a 3-day free trial as an introductory offer. The paywall says
 "Start 3 days free" only when the App Store reports the offer and the Apple
@@ -191,7 +202,7 @@ BUYING A PLAN IN THE SANDBOX
 Settings > See the plans. Choose Plus or Pro, monthly or yearly, and tap the button ("Start 3 days free", or "Subscribe to Plus" if the trial has been used). Confirm in Apple's sheet. When our server has confirmed the plan, normally within a few seconds, the plans screen shows "You're on Plus" with what the plan includes; tap Start planning. If it says "Albus hasn't confirmed Plus yet", wait a moment and pull down on Settings to refresh.
 
 PAID FEATURES
-- Marking (Plus: 2 a week, Pro: 5 a week): Tools > Albus Grader > Grade a piece of work. Paste a few paragraphs (more than 30 words), or import a PDF or a photo, and tap Continue. Choose a rubric and untick any criteria you don't want marked, or choose "No extra rubric", and tap Continue. Then tap Mark my work. Marking takes up to a minute and returns an estimated mark with feedback. Inside a task, "Mark it against the rubric" opens the same flow for that task.
+- Marking (Plus: 2 a week, Pro: 5 a week): Tools > Albus Grader > Grade a piece of work. Paste a few paragraphs (more than 30 words), or import a PDF or a photo, and tap Continue. Then choose "No extra rubric" for feedback without a mark, or add a rubric with "Type or paste a rubric" (a name, its text and its total marks, which the editor requires) and select it. If every criterion has its own marks you can untick criteria you don't want marked. Tap Mark my work. Marking takes up to a minute and returns an estimated mark with feedback. Inside a task, "Mark it against the rubric" opens the same flow for that task.
 - More open tasks: Free keeps 5 open, Plus 10, Pro has no plan limit. Add tasks with + on Home.
 - AI plans: Free has 5 a week; Plus and Pro are unlimited within fair use. When the allowance is used, or offline, the phone makes the plan and says so.
 - Synced rubrics: the Rubrics tab. Free syncs 3, Plus 5, Pro has no plan limit.
@@ -212,32 +223,37 @@ OTHER THINGS YOU MAY NOTICE
 - The AI models are Anthropic's Claude models, called from our server. Students do not chat with a model: they get a study plan, or feedback on work they submit.
 ```
 
-The notes are 3,789 characters; App Store Connect allows 4,000. The
-description is 2,962 of 4,000.
+The notes are 3,944 characters; App Store Connect allows 4,000, so there is
+little room left: cut something before adding anything. The description is
+3,068 of 4,000.
 
 Before pasting, check against the submitted build:
 
-1. Every label quoted above. On 27 November each one was found in the code
-   at `33128e0`: "Continue with Apple" (`SignInWithAppleButton(.continue)`),
+1. Every label quoted above. On 7 December each one was found in the code
+   at `2fa6c26`: "Continue with Apple" (`SignInWithAppleButton(.continue)`),
    "Allow" and "Not now" (`AIPermissionView`), "Start 3 days free" and
    "Subscribe to Plus" (`PaywallScreen.callToAction`), "You're on Plus" and
    "Start planning" (`PurchaseConfirmation`), "Grade a piece of work",
-   "No extra rubric" and "Mark my work" (`GraderScreen`), "Mark it against
+   "No extra rubric", "Type or paste a rubric" and "Mark my work"
+   (`GraderScreen`), "Total marks" (`RubricEditorSheet`), "Mark it against
    the rubric" (`TaskDetailScreen`), "Hold to delete"
    (`AccountDeletionScreen`), "Restore purchases" and "Manage subscription"
    (`SettingsScreen`).
 2. Done 21 November: revoking Sign in with Apple is on (`set-apple-secrets.sh`
    ran, audit finding A7), and a sandbox purchase reaches the server
    (`REVENUECAT_APP_IDS` set, audit finding A6). A sandbox purchase on a
-   TestFlight build has still not gone through end to end; it was blocked by
-   a Screen Time setting on the owner's iPhone, not by Albus. Do that before
-   submitting.
+   TestFlight build went through end to end on 6 December 2026 (build 1.0
+   (4)): the plan arrived, slowly, and the confirmation animation was not
+   seen. Buy once more on the build that is submitted if time allows.
 3. That the reviewer can mark something. With no paid income yet, the paid AI
-   pool's daily floor is US$1, about six to eight markings a day across every
-   paid and trial account (audit finding A2). If testers have used it that
-   day, the reviewer sees "Albus is at capacity right now". Don't test marking
-   on the day the app goes into review, or raise the floor for the review
-   window. Raising it is the owner's money decision.
+   pool's daily floor is US$1 across every paid and trial account (audit
+   finding A2). That was about six to eight markings a day on Opus; marking
+   has run on Sonnet since #77 (about US$0.03 a marking, against about
+   US$0.08), so the same floor should allow roughly four times as many. Both
+   figures are estimates, not measured. If testers have used it that day, the
+   reviewer sees "Albus is at capacity right now". Don't test marking on the
+   day the app goes into review, or raise the floor for the review window.
+   Raising it is the owner's money decision.
 
 ### If Apple asks for a demo account
 
