@@ -5,8 +5,11 @@ Written 16 November 2026. Re-checked on 7 December against `main` at
 type), #61 (purchase confirmation), #64–#67 (Grader criteria, AI permission,
 free hours), #68 (hold to delete), #77 (a rubric's total is required, marking
 on Sonnet) and #78 (no scale question) changed what a student and a reviewer
-see. If the submitted build is newer than `2fa6c26`, re-check the review notes
-against it.
+see. Build 1.0 (7), from `9864782`, adds only #81 (anonymous usage counts with
+PostHog): a line on the sign-in screen and an Analytics switch in Settings.
+The "no tracking" claims below were updated for it on 7 December; nothing a
+reviewer is asked to do changed. If the submitted build is newer than
+`9864782`, re-check the review notes against it.
 
 Text in a code block is ready to paste into App Store Connect. Lengths were
 counted, not estimated.
@@ -87,7 +90,7 @@ GOOD TO KNOW
 • You sign in with Apple. There is no password, and you can hide your email address.
 • Albus asks before anything is sent to the AI. Say no and your phone still plans every task; change it any time in Settings.
 • Your tasks are kept on your phone. Signing in on a new phone brings back your account and your subscription, not your tasks.
-• No ads and no tracking.
+• No ads and no tracking across apps or websites. Anonymous usage counts, with no name and nothing you write, can be switched off in Settings.
 
 Privacy policy: https://albus-app.netlify.app/privacy/
 Terms of service: https://albus-app.netlify.app/terms/
@@ -115,7 +118,7 @@ Terms of use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 | Plan limits | `public.plans` (`0034_three_plans.sql`, `20260915120000`) and the paywall's own list (`PaywallScreen` `lines`), which match. |
 | Fair use | `20260916090000_tighten_fair_use_ceilings.sql`; the hourly and daily limits in `public.plans`. |
 | Tasks stay on the phone | `LocalAccount`; nothing downloads tasks. |
-| No ads, no tracking | No ad or analytics SDK; `PrivacyInfo.xcprivacy` declares tracking false. |
+| No ads, no tracking across apps or websites; anonymous usage counts that can be switched off | No ad SDK. `PrivacyInfo.xcprivacy` declares tracking false. The only analytics is PostHog (EU Cloud, #81): the nine events in `AnalyticsEvent`, never `identify`, no person profile (`personProfiles = .never`), and `AnalyticsFilter` drops every other event and property, including the device's name. Settings > Analytics > "Share usage counts" switches it off (`Preferences.analyticsAllowed`). `AnalyticsOutgoingTests` runs the real SDK and checks what it sends. |
 
 ### Left out on purpose
 
@@ -158,7 +161,7 @@ AI plans".
 
 Each product needs a review screenshot: a capture of the paywall with that
 plan's card selected. Taken on 7 December 2026 from `main` at `2fa6c26` (the
-code in build 1.0 (6)) and saved in
+code in build 1.0 (6); build 1.0 (7) does not change the plans screen) and saved in
 `Albus AI/3 App Store/Review screenshots/Build 6 (7 Dec)/` as `plus-monthly.png`,
 `plus-yearly.png`, `pro-monthly.png` and `pro-yearly.png`, each 1320 × 2868
 with no transparency. They show the App Store's own prices, in US dollars
@@ -225,12 +228,12 @@ OTHER THINGS YOU MAY NOTICE
 
 The notes are 3,944 characters; App Store Connect allows 4,000, so there is
 little room left: cut something before adding anything. The description is
-3,077 of 4,000.
+3,194 of 4,000.
 
 Before pasting, check against the submitted build:
 
 1. Every label quoted above. On 7 December each one was found in the code
-   at `2fa6c26`: "Continue with Apple" (`SignInWithAppleButton(.continue)`),
+   at `2fa6c26`, and again at `9864782` (build 1.0 (7)): "Continue with Apple" (`SignInWithAppleButton(.continue)`),
    "Allow" and "Not now" (`AIPermissionView`), "Start 3 days free" and
    "Subscribe to Plus" (`PaywallScreen.callToAction`), "You're on Plus" and
    "Start planning" (`PurchaseConfirmation`), "Grade a piece of work",

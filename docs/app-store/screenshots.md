@@ -110,7 +110,8 @@ by AI.
 ## Screenshot 4 and the subscription review screenshots
 
 Both were taken on 7 December 2026, after build 1.0 (6) was uploaded from
-`main` at `2fa6c26`.
+`main` at `2fa6c26`. Build 1.0 (7) (`9864782`, #81) changes only the sign-in
+screen and Settings, which no screenshot shows, so all of them still match it.
 
 **Screenshot 4** is a real marking made on the owner's iPhone on build 6 and
 saved as `4-marking.png` (1320 × 2868, no transparency). It shows 7/16: an

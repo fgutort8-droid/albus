@@ -41,7 +41,7 @@ they are not ticked:
 | Photos or Videos | A photo or PDF is turned into text on the phone (`WorkExtractor`). Only the text is sent. |
 | Coarse Location | The IP address is shortened and hashed, never turned into a place. |
 | Customer Support | There is no support form in the app. A support email goes through the student's own mail app. See the note at the end. |
-| Crash Data, Performance Data | No crash reporter. PostHog's crash capture is off (`errorTrackingConfig.autoCapture = false`). Supabase's SDK includes OpenTelemetry's API only to pass a trace header from a span the app starts; Albus starts none and has no exporter. |
+| Crash Data, Performance Data | No crash reporter. PostHog's crash capture is off (`errorTrackingConfig.autoCapture = false`). PostHog 3.98.2 does bundle PLCrashReporter (`PostHog_PHPLCrashReporter.bundle` in the archive), and that library's own manifest declares Crash Data and Other Diagnostic Data (App Functionality, not linked). The SDK starts it only through its error-tracking integration, which it installs only when `autoCapture` is true (`PostHogConfig.getIntegrations`); PostHog's remote config can switch an installed one off but cannot install one. So neither type is collected, declared in Albus's manifest or answered in App Store Connect. A privacy report made from the archive in Xcode may still list them, because it gathers every bundled manifest. Supabase's SDK includes OpenTelemetry's API only to pass a trace header from a span the app starts; Albus starts none and has no exporter. |
 | Browsing History, Search History | Study tools open in the browser outside Albus. Searching the tool list happens on the phone. |
 | Payment Info | Apple takes the payment. Albus never sees card details. |
 
