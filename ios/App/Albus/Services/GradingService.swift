@@ -208,8 +208,6 @@ struct GradingService {
         /// order. Absent marks all of them.
         let criteria: [Int]?
         let work: String
-        /// How the student asked for the result to be shown, in their words.
-        let presentation: String?
         /// What the student calls this piece — a filename, "Photo of your
         /// work", the assignment's own title. Only ever labels their own
         /// history row; the server fences it before it reaches the model.
@@ -231,7 +229,7 @@ struct GradingService {
     /// overrides that; neither means a blind reading, which is a supported
     /// outcome rather than a failure.
     func grade(work: String, rubricID: UUID?, assignmentID: UUID?,
-               presentation: String?, title: String? = nil,
+               title: String? = nil,
                criteria: [Int]? = nil) async throws -> Result {
         guard let client else { throw Failure.unavailable }
 
@@ -249,9 +247,6 @@ struct GradingService {
                            rubric_id: rubricID?.uuidString,
                            criteria: criteria,
                            work: trimmed,
-                           presentation: presentation?
-                               .trimmingCharacters(in: .whitespacesAndNewlines)
-                               .nilIfEmpty,
                            title: title?
                                .trimmingCharacters(in: .whitespacesAndNewlines)
                                .nilIfEmpty)

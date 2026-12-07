@@ -51,7 +51,7 @@ struct MarkingCoordinatorTests {
     private func mark(_ coordinator: MarkingCoordinator, context: ModelContext,
                       assignment: Assignment? = nil,
                       mayStore: Bool = true) async -> MarkingCoordinator.Outcome {
-        await coordinator.mark(work: work, rubric: nil, assignment: assignment, presentation: nil,
+        await coordinator.mark(work: work, rubric: nil, assignment: assignment,
                                title: "History essay", isBlind: false, context: context,
                                mayStore: { mayStore })
     }
@@ -80,7 +80,7 @@ struct MarkingCoordinatorTests {
         #expect(rubric.remoteID == nil, "a rubric never gets a remoteID; sending it was the bug")
 
         let outcome = await coordinator(RecordingAnnouncer()).mark(
-            work: work, rubric: rubric, assignment: nil, presentation: nil, title: "History essay",
+            work: work, rubric: rubric, assignment: nil, title: "History essay",
             isBlind: false, context: context, mayStore: { true }, ensureRubric: { _ in nil })
 
         guard case .marked = outcome else { Issue.record("expected a marking, got \(outcome)"); return }
@@ -98,7 +98,7 @@ struct MarkingCoordinatorTests {
         var watchedWhileSaving = false
 
         let outcome = await marking.mark(
-            work: work, rubric: rubric, assignment: nil, presentation: nil, title: "History essay",
+            work: work, rubric: rubric, assignment: nil, title: "History essay",
             isBlind: false, context: context, mayStore: { true },
             ensureRubric: { _ in
                 // Registered before the save, so a Grader reopened now
@@ -129,7 +129,7 @@ struct MarkingCoordinatorTests {
         context.insert(rubric)
 
         _ = await coordinator(RecordingAnnouncer(), recoveryWindow: 0.4).mark(
-            work: work, rubric: rubric, assignment: nil, presentation: nil, title: "History essay",
+            work: work, rubric: rubric, assignment: nil, title: "History essay",
             isBlind: false, context: context, mayStore: { true },
             ensureRubric: { _ in
                 try? await Task.sleep(for: .milliseconds(600))
@@ -150,10 +150,10 @@ struct MarkingCoordinatorTests {
         let marking = coordinator(RecordingAnnouncer())
 
         _ = await marking.mark(work: work, rubric: rubric, criteria: [0, 2], assignment: nil,
-                               presentation: nil, title: "Lab", isBlind: false, context: context,
+                               title: "Lab", isBlind: false, context: context,
                                mayStore: { true }, ensureRubric: { _ in nil })
         _ = await marking.mark(work: work, rubric: rubric, assignment: nil,
-                               presentation: nil, title: "Lab", isBlind: false, context: context,
+                               title: "Lab", isBlind: false, context: context,
                                mayStore: { true }, ensureRubric: { _ in nil })
 
         #expect(MarkingServer.state.gradeCriteria == [[0, 2], nil])
@@ -168,7 +168,7 @@ struct MarkingCoordinatorTests {
         MarkingServer.state.reset(grade: .answer)
         let context = try store()
         let outcome = await coordinator(RecordingAnnouncer()).mark(
-            work: work, rubric: nil, assignment: nil, presentation: nil, title: "History essay",
+            work: work, rubric: nil, assignment: nil, title: "History essay",
             isBlind: true, context: context, mayStore: { true }, mayUseAI: { false })
         #expect(outcome == .failed(MarkingCoordinator.aiOff))
         #expect(MarkingServer.state.gradeRequests == 0)
@@ -181,7 +181,7 @@ struct MarkingCoordinatorTests {
         let permission = Permission(true)
         let marking = coordinator(RecordingAnnouncer(), recoveryWindow: 1)
         let running = Task {
-            await marking.mark(work: work, rubric: nil, assignment: nil, presentation: nil,
+            await marking.mark(work: work, rubric: nil, assignment: nil,
                                title: "History essay", isBlind: true, context: context,
                                mayStore: { true }, mayUseAI: { permission.allowed })
         }
@@ -204,7 +204,7 @@ struct MarkingCoordinatorTests {
         let context = try store()
         var asked = false
         _ = await coordinator(RecordingAnnouncer()).mark(
-            work: work, rubric: nil, assignment: nil, presentation: nil, title: "History essay",
+            work: work, rubric: nil, assignment: nil, title: "History essay",
             isBlind: true, context: context, mayStore: { true },
             ensureRubric: { _ in asked = true; return nil })
         #expect(!asked)
@@ -793,7 +793,7 @@ struct MarkingSnapshots {
         // 1. Back on the grader while a marking runs.
         MarkingServer.state.reset(grade: .hold)
         let running = Task {
-            await marking.mark(work: work, rubric: nil, assignment: nil, presentation: nil,
+            await marking.mark(work: work, rubric: nil, assignment: nil,
                                title: "History essay", isBlind: false, context: context,
                                mayStore: { true })
         }
@@ -807,7 +807,7 @@ struct MarkingSnapshots {
         // 2. Finished while the student was on Home.
         marking.isWatched = false
         MarkingServer.state.reset(grade: .answer)
-        _ = await marking.mark(work: work, rubric: nil, assignment: nil, presentation: nil,
+        _ = await marking.mark(work: work, rubric: nil, assignment: nil,
                                title: "History essay", isBlind: false, context: context,
                                mayStore: { true })
         #expect(marking.ready != nil)

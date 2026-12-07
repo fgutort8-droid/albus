@@ -68,6 +68,14 @@ The answers above already include them.
   5.1.2(i)): `AIPermissionView`, in onboarding before the first plan and once
   for anyone who joined earlier. Without a yes nothing is sent; plans are made
   on the phone and marking stays off. Settings → AI changes the answer.
+  What a marking sends: the work's text, its title, the task's type, the
+  rubric with its total marks, and the criteria ticked. The in-app disclosure
+  (`AIPermissionView`) and the privacy policy list exactly that. Since the
+  Grader's scale question was removed (6 Dec 2026), the app sends no typed
+  note about how the result should be shown; TestFlight builds 1–5 still can,
+  the server still accepts one, and the privacy policy says so. The note only
+  ever reached the prompt and the reuse fingerprint (`work_hash`), never a
+  stored column.
 - **Supabase**: hosts the database and functions. Its own operational logs may
   keep IP addresses and request details; the privacy policy says so. Those
   logs were not inspected (no production access).

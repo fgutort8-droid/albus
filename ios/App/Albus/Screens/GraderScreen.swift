@@ -5,17 +5,16 @@ import AlbusCore
 
 /// Albus Grader — the first-party tool.
 ///
-/// Four questions, in the order a student can answer them:
+/// Two questions, in the order a student can answer them:
 ///   1. What am I marking?      — an assignment, a file, photos, or pasted text
 ///   2. What against?           — a saved rubric, one you upload, or nothing
-///   3. How do you want it?     — the scale their course actually uses
-///   4. …then mark it.
+///   …then it is marked.
 ///
-/// **Step 2 and 3 are what make a real grade possible.** Albus has no way to
-/// know whether a course marks out of 100, in IB 1–7, or in letter bands — so
-/// rather than inventing a scale, the student says. And rather than refusing to
-/// mark work with no rubric on file, they can hand one over, or accept a blind
-/// reading that is clearly labelled as not a grade.
+/// **Step 2 is what makes a real grade possible.** A rubric says what it is
+/// marked out of — its total is required when it is written — so marks come
+/// back on the course's own scale without asking for it again. And rather than
+/// refusing to mark work with no rubric on file, the student can hand one
+/// over, or accept a blind reading that is clearly labelled as not a grade.
 struct GraderScreen: View {
     @Environment(\.modelContext) private var context
     @Environment(AccountDeletion.self) private var accountDeletion
@@ -39,7 +38,7 @@ struct GraderScreen: View {
 
     /// Where the student is in the flow. One value, so back always means back.
     enum Stage: Equatable {
-        case start, work, rubric, presentation, marking, result
+        case start, work, rubric, marking, result
     }
 
     /// Where a Grader opened from an assignment stands, given whether the
@@ -111,9 +110,6 @@ struct GraderScreen: View {
     /// Set when a new rubric was asked for with the plan's rubrics used up.
     @State private var rubricLimitReached: Int?
 
-    // How the student wants it back.
-    @State private var presentation = ""
-
     @State private var failure: GradingService.Failure?
     @State private var result: Grading?
     @State private var showingPaywall = false
@@ -154,9 +150,10 @@ struct GraderScreen: View {
         chosenRubric == nil && (chosenAssignment?.rubric == nil)
     }
 
-    /// Whether the scale question is asked (`asksForScale(isBlind:markingTotal:)`).
-    private var asksForScale: Bool {
-        Self.asksForScale(isBlind: isBlind, markingTotal: markingTotal)
+    /// Whether the rubric needs its total before it can be marked
+    /// (`needsTotal(isBlind:markingTotal:)`).
+    private var needsTotal: Bool {
+        Self.needsTotal(isBlind: isBlind, markingTotal: markingTotal)
     }
 
     /// What this marking will be out of, for the criteria actually being
@@ -174,30 +171,31 @@ struct GraderScreen: View {
                                  narrowed: chosen != nil)
     }
 
-    /// "How does your course mark this?" is asked only when nothing has said
-    /// already. A rubric's total is required when it is written, so asking for
-    /// the scale again before every marking was asking twice. Still asked with
-    /// no rubric, and whenever the criteria being marked leave the scale
-    /// unknown.
-    static func asksForScale(isBlind: Bool, markingTotal: Int?) -> Bool {
-        isBlind || markingTotal == nil
+    /// Whether marking has to wait for the rubric's total. There is no
+    /// question about the scale any more: a rubric's total is required when it
+    /// is written, so asking again before every marking was asking twice
+    /// (owner, 6 Dec 2026). Only a rubric saved before that can still be
+    /// missing one, and the student adds it in the rubric's own editor rather
+    /// than typing a scale that is thrown away after one marking. Blind is
+    /// never given marks, so it never needs a total.
+    static func needsTotal(isBlind: Bool, markingTotal: Int?) -> Bool {
+        !isBlind && markingTotal == nil
     }
 
-    /// The scale a marking comes back on, worked out as the server does
-    /// (`statedTotal` and `normaliseGrade` in `grade_prompt.ts`), so the app
-    /// skips the question only when the marker will know the answer.
-    ///
-    /// The marked criteria's own marks when any carry marks: the overall is
-    /// their sum, so the total is too. Otherwise the rubric's total, but only
-    /// for the whole rubric: when the student ticks some criteria, the whole
-    /// sheet's total says nothing about those alone, and the server drops it.
+    /// Whether the student may tick only some of a rubric's criteria: only
+    /// when every one carries marks the server would hold. The total of a
+    /// narrowed marking is the ticked criteria's sum, and the server drops
+    /// the whole sheet's total for one, so ticking criteria without marks
+    /// would leave the marking with no scale at all.
+    static func canNarrow(criterionMarks: [Int?]) -> Bool {
+        criterionMarks.count > 1
+            && criterionMarks.allSatisfy { $0.map { (1...Rubric.maxMarks).contains($0) } ?? false }
+    }
+
+    /// The scale a marking comes back on (`Rubric.markedOutOf`), so the app
+    /// starts a marking only when the marker will know the answer.
     static func markingTotal(rubricTotal: Int?, criterionMarks: [Int?], narrowed: Bool) -> Int? {
-        let summed = criterionMarks.compactMap { $0 }
-            .filter { (1...Rubric.maxMarks).contains($0) }
-            .reduce(0, +)
-        if summed > 0 { return summed }
-        guard !narrowed, let rubricTotal, (1...Rubric.maxMarks).contains(rubricTotal) else { return nil }
-        return rubricTotal
+        Rubric.markedOutOf(total: rubricTotal, criterionMarks: criterionMarks, narrowed: narrowed)
     }
 
     /// What the waiting screen describes: the marking this screen started, or,
@@ -341,7 +339,6 @@ struct GraderScreen: View {
                 case .start:        startStage
                 case .work:         workStage
                 case .rubric:       rubricStage
-                case .presentation: presentationStage
                 case .marking:      markingStage
                 case .result:       resultStage
                 }
@@ -588,7 +585,7 @@ struct GraderScreen: View {
                         acceptedBlind = false
                     } label: {
                         selectableRow(title: rubric.name,
-                                      detail: rubric.source,
+                                      detail: rubric.summary,
                                       selected: chosenRubric?.id == rubric.id)
                     }
                     .buttonStyle(.plain)
@@ -596,7 +593,8 @@ struct GraderScreen: View {
             }
         }
 
-        if let rubric = chosenRubric, rubric.sortedItems.count > 1 {
+        if let rubric = chosenRubric,
+           Self.canNarrow(criterionMarks: rubric.sortedItems.map(\.marks)) {
             criteriaPicker(rubric.sortedItems)
         }
 
@@ -619,7 +617,14 @@ struct GraderScreen: View {
         }
         .buttonStyle(.plain)
 
-        PrimaryButton(title: asksForScale ? "Continue" : "Mark my work",
+        if needsTotal {
+            Text("This rubric doesn't say what it's marked out of yet.")
+                .font(Tokens.Typography.caption)
+                .foregroundStyle(Tokens.Palette.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        PrimaryButton(title: needsTotal ? "Add its total" : "Mark my work",
                       isEnabled: (chosenRubric != nil || acceptedBlind
                                   || chosenAssignment?.rubric != nil)
                                  && criteriaToMark != []) {
@@ -627,16 +632,20 @@ struct GraderScreen: View {
         }
     }
 
-    /// On to the scale question, or straight to marking when the rubric
-    /// already says what it is out of.
+    /// Straight to marking, or, for a rubric saved before totals were
+    /// required, into its editor to add one. Saving it selects it, and the
+    /// button then marks.
     private func afterRubric() {
-        if asksForScale {
-            stage = .presentation
+        if needsTotal, let rubric = chosenRubric ?? chosenAssignment?.rubric {
+            editingRubric = RubricDraft(rubric)
         } else {
-            // Nothing typed for an earlier rubric rides along unseen.
-            presentation = ""
             startMarking()
         }
+    }
+
+    /// Marking is the AI; nothing is sent until the student allows it.
+    private func startMarking() {
+        if preferences.mayUseAI { Task { await submit() } } else { askingAI = true }
     }
 
     /// The chosen rubric's criteria, each ticked to be marked. Leaving one out
@@ -667,8 +676,19 @@ struct GraderScreen: View {
     }
 
     /// What this marking sends as its criteria (`criteriaToMark(count:leftOut:)`).
+    /// Only while the criteria can be ticked at all: a choice made before the
+    /// rubric lost a criterion's marks is not sent from behind a hidden list.
     private var criteriaToMark: [Int]? {
-        Self.criteriaToMark(count: chosenRubric?.sortedItems.count ?? 0, leftOut: leftOutCriteria)
+        Self.criteriaToMark(criterionMarks: chosenRubric?.sortedItems.map(\.marks) ?? [],
+                            leftOut: leftOutCriteria)
+    }
+
+    /// The same, from the criteria's marks: a selection counts only while
+    /// `canNarrow` shows the list, so one made before a criterion lost its
+    /// marks (the editor can do that) is dropped rather than sent unseen.
+    static func criteriaToMark(criterionMarks: [Int?], leftOut: Set<Int>) -> [Int]? {
+        guard canNarrow(criterionMarks: criterionMarks) else { return nil }
+        return criteriaToMark(count: criterionMarks.count, leftOut: leftOut)
     }
 
     /// The positions of the criteria to mark, in the rubric's own order, which
@@ -723,66 +743,7 @@ struct GraderScreen: View {
         }
     }
 
-    // MARK: - 3 · How they are marked
-
-    @ViewBuilder private var presentationStage: some View {
-        stageTitle("How does your course mark this?",
-                   "Albus can't know your scale. Tell it, and the result comes "
-                   + "back as an estimate in that format.")
-
-        TextEditor(text: $presentation)
-            .font(Tokens.Typography.body)
-            .frame(minHeight: 110)
-            .scrollContentBackground(.hidden)
-            .padding(Tokens.Spacing.m)
-            .background(Tokens.Palette.cardSurface,
-                        in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-            .overlay {
-                RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                    .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-            }
-
-        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-            SectionHeader(label: "For example") { EmptyView() }
-            ForEach(presentationExamples, id: \.self) { example in
-                Button { presentation = example } label: {
-                    Text(example)
-                        .font(Tokens.Typography.caption)
-                        .foregroundStyle(Tokens.Palette.accent)
-                        .padding(.horizontal, Tokens.Spacing.m)
-                        .padding(.vertical, Tokens.Spacing.s)
-                        .background(Tokens.Palette.accentWash, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-
-        // No separate warning for a scale asked of a marking with no rubric:
-        // the line below already says there will be no marks, and saying it
-        // twice in a row is what made this screen read as generated.
-
-        Text(isBlind
-             ? "No rubric, so no marks — a read, not a grade."
-             : "Marked against your rubric.")
-            .font(Tokens.Typography.caption)
-            .foregroundStyle(Tokens.Palette.inkSecondary)
-
-        PrimaryButton(title: "Mark my work") { startMarking() }
-    }
-
-    /// Marking is the AI; nothing is sent until the student allows it.
-    private func startMarking() {
-        if preferences.mayUseAI { Task { await submit() } } else { askingAI = true }
-    }
-
-    private var presentationExamples: [String] {
-        ["Out of 100, with a letter grade",
-         "IB 1–7, with the criterion bands",
-         "Percentage, and how far off the next grade I am",
-         "Focus the feedback on what needs work"]
-    }
-
-    // MARK: - 4 · Marking
+    // MARK: - 3 · Marking
 
     /// Thirty to forty seconds is a long time to look at a spinner.
     ///
@@ -910,7 +871,7 @@ struct GraderScreen: View {
         withAnimation(.easeInOut(duration: kind.duration)) { glance = .still }
     }
 
-    // MARK: - 5 · Result
+    // MARK: - 4 · Result
 
     /// Sits over the result rather than after it, so it is reachable without
     /// scrolling to the bottom of a long grading.
@@ -985,7 +946,7 @@ struct GraderScreen: View {
 
                 keptSummary
 
-                PrimaryButton(title: "Try again") { afterRubric() }
+                PrimaryButton(title: "Try again") { startMarking() }
                 Button("Change something first") { stage = .work }
                     .font(Tokens.Typography.label)
                     .foregroundStyle(Tokens.Palette.ink)
@@ -996,16 +957,12 @@ struct GraderScreen: View {
         }
     }
 
-    /// What a failed marking kept: the work, the rubric and the scale.
+    /// What a failed marking kept: the work and the rubric.
     private var keptSummary: some View {
         VStack(spacing: 0) {
             keptRow("Work", sourceLabel.map { "\($0) · \(wordCount) words" } ?? "\(wordCount) words")
             Divider().overlay(Tokens.Palette.hairline)
             keptRow("Rubric", chosenRubric?.name ?? "None")
-            if !presentation.isEmpty {
-                Divider().overlay(Tokens.Palette.hairline)
-                keptRow("Mark as", presentation)
-            }
         }
         .background(Tokens.Palette.cardSurface,
                     in: RoundedRectangle(cornerRadius: Tokens.Radius.problemCard, style: .continuous))
@@ -1231,10 +1188,10 @@ struct GraderScreen: View {
 
     /// Back to the top, without re-asking what has not changed.
     ///
-    /// The rubric and the scale survive: a student who marks a draft and then
-    /// the revision is marking the same thing against the same criteria, and
-    /// making them answer both questions again is the fastest way to make a
-    /// second grading not worth the trouble. The work does not survive — that
+    /// The rubric survives: a student who marks a draft and then the
+    /// revision is marking the same thing against the same criteria, and
+    /// making them answer again is the fastest way to make a second grading
+    /// not worth the trouble. The work does not survive — that
     /// is the thing being replaced.
     private func reset() {
         work = ""
@@ -1284,7 +1241,6 @@ struct GraderScreen: View {
             rubric: chosenRubric,
             criteria: criteriaToMark,
             assignment: chosenAssignment,
-            presentation: presentation,
             title: workTitle,
             isBlind: isBlind,
             context: context,

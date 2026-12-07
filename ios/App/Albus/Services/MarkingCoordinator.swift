@@ -85,7 +85,7 @@ final class MarkingCoordinator {
     ///   - ensureRubric: makes sure the server holds the rubric, or says why
     ///     not (`RubricWriter.ensureOnServer`).
     func mark(work: String, rubric: Rubric?, criteria: [Int]? = nil, assignment: Assignment?,
-              presentation: String?, title: String?, isBlind: Bool,
+              title: String?, isBlind: Bool,
               context: ModelContext,
               mayStore: @escaping @MainActor () -> Bool,
               mayUseAI: @escaping @MainActor () -> Bool = { true },
@@ -141,8 +141,7 @@ final class MarkingCoordinator {
         do {
             let marked = try await service.grade(work: work, rubricID: rubricID,
                                                  assignmentID: assignmentRemoteID,
-                                                 presentation: presentation, title: title,
-                                                 criteria: criteria)
+                                                 title: title, criteria: criteria)
             outcome = store(marked, inputChars: work.count, fallbackTitle: title,
                             assignmentID: assignmentID, context: context, mayStore: mayStore)
         } catch GradingService.Failure.answerLost {
@@ -154,8 +153,7 @@ final class MarkingCoordinator {
                                         guard mayUseAI() else { throw Self.aiOff }
                                         return try await service.grade(work: work, rubricID: rubricID,
                                                                 assignmentID: assignmentRemoteID,
-                                                                presentation: presentation, title: title,
-                                                 criteria: criteria)
+                                                                title: title, criteria: criteria)
                                     })
         } catch let failure as GradingService.Failure {
             outcome = .failed(failure)

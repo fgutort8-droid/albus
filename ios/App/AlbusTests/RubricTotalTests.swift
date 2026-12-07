@@ -3,9 +3,10 @@ import Testing
 @testable import Albus
 
 /// A rubric's total is asked for once, when the rubric is written, and the
-/// Grader stops asking for the scale before every marking. Asked for by the
-/// owner on 6 Dec 2026 after marking his own essay: the Grader asked for the
-/// total again straight after he had pasted a rubric that said it.
+/// Grader never asks for the scale. Asked for by the owner on 6 Dec 2026 after
+/// marking his own essay: the Grader asked for the total again straight after
+/// he had pasted a rubric that said it. Later that day he had the scale
+/// question taken out altogether.
 @MainActor
 @Suite("A rubric's total is asked for once")
 struct RubricTotalTests {
@@ -90,16 +91,21 @@ struct RubricTotalTests {
     }
 
     @Test("with a total, the Grader goes straight from the rubric to marking")
-    func noScaleQuestionWithATotal() {
-        #expect(!GraderScreen.asksForScale(isBlind: false, markingTotal: 32))
+    func marksWithATotal() {
+        #expect(!GraderScreen.needsTotal(isBlind: false, markingTotal: 32))
     }
 
-    @Test("with no rubric, or nothing that says the scale, the question is still asked")
-    func scaleQuestionOtherwise() {
-        #expect(GraderScreen.asksForScale(isBlind: true, markingTotal: nil))
-        #expect(GraderScreen.asksForScale(isBlind: false, markingTotal: nil))
-        // Blind is never given marks, so a total has nothing to say there.
-        #expect(GraderScreen.asksForScale(isBlind: true, markingTotal: 32))
+    @Test("blind marking never waits for a total: it is given no marks")
+    func blindNeverNeedsATotal() {
+        #expect(!GraderScreen.needsTotal(isBlind: true, markingTotal: nil))
+        #expect(!GraderScreen.needsTotal(isBlind: true, markingTotal: 32))
+    }
+
+    @Test("a rubric saved before totals were required is sent to its editor")
+    func oldRubricNeedsItsTotal() {
+        let total = GraderScreen.markingTotal(rubricTotal: nil, criterionMarks: [nil, nil], narrowed: false)
+        #expect(total == nil)
+        #expect(GraderScreen.needsTotal(isBlind: false, markingTotal: total))
     }
 
     @Test("a pasted rubric is marked out of its total")
@@ -116,12 +122,73 @@ struct RubricTotalTests {
 
     /// Greptile on PR #77: ticking only criteria that carry no marks left the
     /// scale unknown to the server, which drops the whole sheet's total for a
-    /// narrowed marking, while the app had already skipped the question.
-    @Test("ticking only criteria without marks still asks for the scale")
-    func narrowedWithoutMarksAsks() {
-        let total = GraderScreen.markingTotal(rubricTotal: 30, criterionMarks: [nil, nil], narrowed: true)
-        #expect(total == nil)
-        #expect(GraderScreen.asksForScale(isBlind: false, markingTotal: total))
+    /// narrowed marking. With no scale question to fall back on, criteria can
+    /// be ticked only when every one of them carries marks.
+    @Test("criteria can be ticked only when every one carries marks")
+    func narrowingNeedsMarksOnEveryCriterion() {
+        #expect(GraderScreen.canNarrow(criterionMarks: [4, 4, 8]))
+        #expect(!GraderScreen.canNarrow(criterionMarks: [4, nil, 8]))
+        #expect(!GraderScreen.canNarrow(criterionMarks: [nil, nil]))
+        #expect(!GraderScreen.canNarrow(criterionMarks: [4, 0]))
+        #expect(!GraderScreen.canNarrow(criterionMarks: [4, 5000]))
+        // One criterion is the whole rubric: nothing to tick.
+        #expect(!GraderScreen.canNarrow(criterionMarks: [10]))
+    }
+
+    @Test("any criteria a student can tick still leave a scale")
+    func narrowedMarkingAlwaysHasAScale() {
+        let marks: [Int?] = [4, 6, 10]
+        #expect(GraderScreen.canNarrow(criterionMarks: marks))
+        for ticked in [[0], [1, 2], [0, 2]] {
+            let total = GraderScreen.markingTotal(rubricTotal: 20,
+                                                  criterionMarks: ticked.map { marks[$0] }, narrowed: true)
+            #expect(total == ticked.map { marks[$0]! }.reduce(0, +))
+        }
+        // Without marks on the ticked ones there would be none.
+        #expect(GraderScreen.markingTotal(rubricTotal: 30, criterionMarks: [nil, nil], narrowed: true) == nil)
+    }
+
+    /// Greptile on PR #78: the guard that drops a ticked selection once the
+    /// list is hidden was not exercised. This is what the request sends.
+    @Test("a selection made before a criterion lost its marks is not sent")
+    func hiddenSelectionIsNotSent() {
+        let leftOut: Set<Int> = [1]
+        // Every criterion carries marks: the student's choice goes through.
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [4, 6, 10], leftOut: leftOut) == [0, 2])
+        // The same choice after the editor cleared one criterion's marks: the
+        // list is no longer shown, so the whole rubric is marked.
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [4, nil, 10], leftOut: leftOut) == nil)
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [4, 6, 0], leftOut: leftOut) == nil)
+        // One criterion has nothing to tick; no rubric at all sends nothing.
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [10], leftOut: [0]) == nil)
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [], leftOut: leftOut) == nil)
+        // Nothing left out marks everything.
+        #expect(GraderScreen.criteriaToMark(criterionMarks: [4, 6, 10], leftOut: []) == nil)
+    }
+
+    /// The Grader's list showed each rubric's raw `source`, "custom", under its
+    /// name. It shows what the rubric holds and what it is marked out of.
+    @Test("a listed rubric says what it holds and what it is out of")
+    func rubricSummary() throws {
+        let context = ModelContext(try ModelContainer(
+            for: AlbusSchema.schema,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)))
+        #expect(Rubric(name: "Essay", body: "Holistic.", totalMarks: 30).summary == "Pasted · 30 marks")
+        #expect(Rubric(name: "Essay", body: "Holistic.", totalMarks: 1).summary == "Pasted · 1 mark")
+        #expect(Rubric(name: "Old", body: "Holistic.").summary == "Pasted rubric")
+
+        let split = Rubric(name: "Lab", totalMarks: 100)
+        context.insert(split)
+        context.insert(RubricItem(name: "Method", marks: 6, ordinal: 0, rubric: split))
+        context.insert(RubricItem(name: "Analysis", marks: 4, ordinal: 1, rubric: split))
+        let one = Rubric(name: "Reflection", totalMarks: 12)
+        context.insert(one)
+        context.insert(RubricItem(name: "Insight", ordinal: 0, rubric: one))
+        try context.save()
+        // Criteria with marks set the scale, as marking does.
+        #expect(split.summary == "2 criteria · 10 marks")
+        #expect(one.summary == "1 criterion · 12 marks")
+        #expect(!split.summary.contains("custom"))
     }
 
     @Test("a total the server would not hold says nothing")
