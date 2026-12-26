@@ -332,9 +332,12 @@ Do not choose the Kids category.
   you have the rights to it. That confirmation is yours to make, not something
   this document can settle. What the code does: each of the 221 tools shows its
   name, one line written for Albus, and, before it opens, the site's address.
-  No tool has a logo, a letter, an icon or a colour, and the only picture in the
-  app is its own icon. Builds 1.0 (1) to (7) showed 170 of the sites' own logos;
-  they were removed on 26 December because Albus had no permission to use them
-  (guideline 5.2.1). `ToolLogoTests` fails if one comes back.
+  No tool has a logo, a letter, an icon or a colour. The only picture file in
+  the app's own code is its icon. The cactus, on the Tools tab, elsewhere in the
+  app and in notifications, is Albus's own and is drawn by the app. Builds 1.0
+  (1) to (7) showed 170 of the sites' own logos; they were removed on 26 December
+  because Albus had no permission to use them (guideline 5.2.1). `ToolLogoTests`
+  fails if a logo file or a mark comes back, and `ToolRequestTests` fails if
+  drawing a tool fetches anything.
 - Trader status under the EU's Digital Services Act is the owner's open
   decision and is not answered here.

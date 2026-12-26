@@ -40,4 +40,7 @@ ios/AlbusCore/.build/
 # Real Supabase values — template is Config.example.xcconfig
 ios/App/Config.xcconfig
 
+# Other companies' logos. Nothing writes this folder any more, but a checkout
+# from before 26 December 2026 can still have it, and this repository is public.
+scripts/tools/logos/
 __pycache__/

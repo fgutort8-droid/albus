@@ -91,50 +91,12 @@ struct ToolsScreen: View {
         // backwards. Destructive confirmations elsewhere in the app stay
         // native, where recognition matters more than character.
         .sheet(item: $confirming) { tool in
-            leavingSheet(tool)
-        }
-    }
-
-    /// "You're about to leave Albus."
-    private func leavingSheet(_ tool: StudyTool) -> some View {
-        AlbusSheetScaffold(
-            eyebrow: "Leaving Albus",
-            title: "Open \(tool.name)?",
-            primaryTitle: "Open link",
-            primaryAction: {
-                openURL(tool.url)
-                confirming = nil
-            },
-            onCancel: { confirming = nil },
-            detents: [.height(340)]
-        ) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tool.name)
-                    .font(Tokens.Typography.cardTitle)
-                    .foregroundStyle(Tokens.Palette.ink)
-                Text(tool.host)
-                    .font(Tokens.Typography.caption)
-                    .foregroundStyle(Tokens.Palette.inkMuted)
-            }
-            .padding(Tokens.Spacing.l)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Tokens.Palette.cardSurface,
-                        in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-            .overlay {
-                RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                    .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-            }
-
-            // Why Albus is sending them there. The reason is the reason this
-            // catalogue exists at all, so it gets the room the system dialog
-            // never gave it.
-            AlbusNote(tool.reason)
-
-            Text("This opens \(tool.host). Albus doesn't include your account details "
-                 + "or work in the link.")
-                .font(Tokens.Typography.micro)
-                .foregroundStyle(Tokens.Palette.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
+            LeavingSheet(tool: tool,
+                         onOpen: {
+                             openURL(tool.url)
+                             confirming = nil
+                         },
+                         onCancel: { confirming = nil })
         }
     }
 
@@ -258,6 +220,52 @@ struct ToolsScreen: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(tool.name). \(tool.reason)")
             .accessibilityHint("Opens \(tool.host) via its link")
+        }
+    }
+}
+
+/// "You're about to leave Albus."
+struct LeavingSheet: View {
+    let tool: StudyTool
+    let onOpen: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        AlbusSheetScaffold(
+            eyebrow: "Leaving Albus",
+            title: "Open \(tool.name)?",
+            primaryTitle: "Open link",
+            primaryAction: onOpen,
+            onCancel: onCancel,
+            detents: [.height(340)]
+        ) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tool.name)
+                    .font(Tokens.Typography.cardTitle)
+                    .foregroundStyle(Tokens.Palette.ink)
+                Text(tool.host)
+                    .font(Tokens.Typography.caption)
+                    .foregroundStyle(Tokens.Palette.inkMuted)
+            }
+            .padding(Tokens.Spacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Tokens.Palette.cardSurface,
+                        in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
+            .overlay {
+                RoundedRectangle(cornerRadius: Tokens.Radius.card)
+                    .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
+            }
+
+            // Why Albus is sending them there. The reason is the reason this
+            // catalogue exists at all, so it gets the room the system dialog
+            // never gave it.
+            AlbusNote(tool.reason)
+
+            Text("This opens \(tool.host). Albus doesn't include your account details "
+                 + "or work in the link.")
+                .font(Tokens.Typography.micro)
+                .foregroundStyle(Tokens.Palette.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
