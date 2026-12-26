@@ -11,7 +11,7 @@ import AlbusCore
 /// trademarks, which Albus has no permission to use (App Store Review
 /// Guideline 5.2.1). So a tool is its name and one line about why to open it.
 /// It has no logo and nothing standing in for one: no letter, no symbol, no
-/// colour. `ToolLogoTests` fails if a picture comes back.
+/// colour. `ToolLogoTests` guards against one coming back.
 enum StudyTool: String, CaseIterable, Identifiable, Sendable {
     case claude
     case chatgpt

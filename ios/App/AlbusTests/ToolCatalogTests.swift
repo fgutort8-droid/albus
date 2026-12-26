@@ -84,9 +84,9 @@ struct ToolCatalogTests {
 /// A tool is another company's product, and its logo is that company's
 /// trademark, which Albus has no permission to use (App Store Review Guideline
 /// 5.2.1). 170 of them shipped in builds 1 to 7. A tool is now its name and one
-/// line about why to open it, and these fail if a picture comes back, bundled
-/// with the app or drawn where a tool is shown. `ToolRequestTests` covers one
-/// fetched from the network.
+/// line about why to open it. These guard against a picture coming back, bundled
+/// with the app or drawn by the views that show a tool; `ToolRequestTests` guards
+/// against one fetched from the network.
 ///
 /// The Sign in with Apple button is not affected. The system draws it, so it is
 /// neither a file here nor an `Image` in a tool's view.

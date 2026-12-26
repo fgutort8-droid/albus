@@ -4,15 +4,15 @@ import UIKit
 import XCTest
 @testable import Albus
 
-/// Drawing a tool asks the network for nothing, so no company's logo can arrive
-/// that way (`StudyTool` says why there are none).
+/// Drawing a tool asks the network for nothing, so no company's logo arrives that
+/// way (`StudyTool` says why there are none).
 ///
 /// These draw the real views in a window and listen to the app's `URLSession`s,
-/// other than background ones. XCTest, not Swift Testing like the rest of this
-/// folder, because Swift Testing runs suites side by side and another suite's
-/// requests would be heard too. A build with no keys, like the one GitHub's
-/// checks make, starts no requests of its own; any that is heard fails the test
-/// and is named.
+/// other than background ones, until about a second passes with nothing new. XCTest,
+/// not Swift Testing like the rest of this folder, because Swift Testing runs
+/// suites side by side and another suite's requests would be heard too. A build
+/// with no keys, like the one GitHub's checks make, starts no requests of its own;
+/// any that is heard fails the test and is named.
 @MainActor
 final class ToolRequestTests: XCTestCase {
 
@@ -29,9 +29,11 @@ final class ToolRequestTests: XCTestCase {
         }
     }
 
-    func testTheLeavingSheetFetchesNothing() async throws {
-        let tool = try XCTUnwrap(StudyTool.allCases.first)
-        try await assertDrawingFetchesNothing(LeavingSheet(tool: tool, onOpen: {}, onCancel: {}))
+    func testTheLeavingSheetsFetchNothing() async throws {
+        let sheets = ZStack {
+            ForEach(StudyTool.allCases) { LeavingSheet(tool: $0, onOpen: {}, onCancel: {}) }
+        }
+        try await assertDrawingFetchesNothing(sheets)
     }
 
     func testTheToolsInAStepFetchNothing() async throws {
@@ -44,9 +46,9 @@ final class ToolRequestTests: XCTestCase {
         try await assertDrawingFetchesNothing(chips, height: 24_000)
     }
 
-    /// The other tests mean nothing if the listener is deaf to one of the ways a
-    /// picture could be fetched.
-    func testTheListenerHearsEveryWayOfFetching() async throws {
+    /// The other tests mean nothing if the listener is deaf to the usual ways of
+    /// fetching a picture.
+    func testTheListenerHearsTheUsualWaysOfFetching() async throws {
         let own = URLSession(configuration: .ephemeral)
         defer { own.invalidateAndCancel() }
         let listener = RequestListener()
@@ -79,8 +81,7 @@ final class ToolRequestTests: XCTestCase {
         let window = try show(view.background { AsyncImage(url: marker) }, height: height)
         defer { window.isHidden = true }
         try await wait(for: "the view to be drawn") { listener.heard.contains(marker) }
-        // For a request that starts a moment after the view appears.
-        try await Task.sleep(for: .seconds(1))
+        try await waitForQuiet(listener)
 
         try drawn(window)
         XCTAssertEqual(listener.heard, [marker], "drawing a tool started a request")
@@ -109,6 +110,19 @@ final class ToolRequestTests: XCTestCase {
         }
     }
 
+    /// Waits for twenty turns on the main thread, 50 ms or more apart, in a row with
+    /// nothing new heard. Turns and not a fixed time, because on a busy machine a
+    /// view's own work starts late, and the turns come late with it.
+    private func waitForQuiet(_ listener: RequestListener) async throws {
+        let deadline = Date().addingTimeInterval(60)
+        var (heard, quietTurns) = (listener.heard.count, 0)
+        while quietTurns < 20, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            quietTurns = listener.heard.count == heard ? quietTurns + 1 : 0
+            heard = listener.heard.count
+        }
+    }
+
     private static func scrollViews(in view: UIView) -> [UIScrollView] {
         ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
     }
@@ -116,7 +130,7 @@ final class ToolRequestTests: XCTestCase {
 
 /// Hears every task the app's `URLSession`s start, by standing in front of
 /// `URLSessionTask.resume()`. Background sessions, which hand their transfers to
-/// the system, are not covered; the app has none. A `URLProtocol` would not do: a session made with
+/// the system, are not covered. A `URLProtocol` would not do: a session made with
 /// its own configuration never asks the ones registered for the app.
 private final class RequestListener: @unchecked Sendable {
     private typealias Resume = @convention(c) (AnyObject, Selector) -> Void
@@ -148,7 +162,10 @@ private final class RequestListener: @unchecked Sendable {
     }
 
     func stop() {
-        for original in originals { method_setImplementation(original.method, original.resume) }
+        for original in originals {
+            // What comes back is the listening one, which holds its block until told.
+            imp_removeBlock(method_setImplementation(original.method, original.resume))
+        }
         originals = []
     }
 

@@ -33,14 +33,17 @@ without it. Builds 1 to 7 bundled 170 of them; they were removed on 26 December
 2026, with the scripts that fetched them and the SF Symbol and colour each row
 used to carry.
 
-Two sets of tests in `ios/App/AlbusTests` fail if one comes back:
+Two sets of tests in `ios/App/AlbusTests` guard against one coming back:
 
-- `ToolLogoTests` (`ToolCatalogTests.swift`): a picture file other than the app's
-  icon under `ios/App/Albus`, or a mark in the code of the tool chip, the tool
-  card or the "Leaving Albus" sheet.
-- `ToolRequestTests` (`ToolRequestTests.swift`): draws the Tools tab with all its
-  tools, the "Leaving Albus" sheet and the chips a step shows, and fails if the
-  app starts a request (background `URLSession`s, which it has none of, aside).
+- `ToolLogoTests` (`ToolCatalogTests.swift`) fails if there is a picture file
+  other than the app's icon under `ios/App/Albus`, if the built app has an image
+  under a tool's name, ID or site, or if the code of the tool chip, the tool card
+  or the "Leaving Albus" sheet uses an `Image`, an `AsyncImage`, a `Label` or the
+  first letters of the tool's name.
+- `ToolRequestTests` (`ToolRequestTests.swift`) draws the card, the "Leaving
+  Albus" sheet and the chips of every tool, and fails if a `URLSession` request
+  starts. It listens until about a second passes with nothing new, so it does not
+  hear a request that starts later than that, or one from a background session.
 
 A checkout from before that date can still have the old artwork in
 `scripts/tools/logos/`. It is ignored by git and safe to delete.

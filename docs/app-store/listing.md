@@ -336,8 +336,8 @@ Do not choose the Kids category.
   the app's own code is its icon. The cactus, on the Tools tab, elsewhere in the
   app and in notifications, is Albus's own and is drawn by the app. Builds 1.0
   (1) to (7) showed 170 of the sites' own logos; they were removed on 26 December
-  because Albus had no permission to use them (guideline 5.2.1). `ToolLogoTests`
-  fails if a logo file or a mark comes back, and `ToolRequestTests` fails if
-  drawing a tool fetches anything.
+  because Albus had no permission to use them (guideline 5.2.1). Two sets of
+  tests guard against one coming back; `scripts/tools/README.md` says what each
+  covers.
 - Trader status under the EU's Digital Services Act is the owner's open
   decision and is not answered here.
