@@ -2,21 +2,11 @@ import Testing
 import UIKit
 @testable import Albus
 
-/// The catalogue is generated data, and the two ways it can be quietly wrong —
-/// a mistyped SF Symbol and a malformed host — both fail silently at runtime:
-/// a blank tile, or a tap that goes nowhere. Neither shows up in a build.
+/// The catalogue is generated data, and a malformed host in it fails silently at
+/// runtime: a tap that goes nowhere. It doesn't show up in a build.
 @MainActor
 @Suite("Tool catalogue")
 struct ToolCatalogTests {
-
-    @Test("every tool's SF Symbol exists")
-    func symbolsResolve() {
-        let missing = StudyTool.allCases.filter {
-            UIImage(systemName: $0.symbolName) == nil
-        }
-        #expect(missing.isEmpty,
-                "these symbols do not exist: \(missing.map { "\($0.name)=\($0.symbolName)" })")
-    }
 
     @Test("every tool has a usable https URL")
     func urlsAreValid() {
@@ -58,29 +48,6 @@ struct ToolCatalogTests {
         #expect(StudyTool.allCases.filter { $0.matches("") }.count == StudyTool.allCases.count)
     }
 
-    @Test("the bundled logos are actually reachable from the catalogue")
-    @MainActor
-    func logosResolve() {
-        // The asset name is built by `StudyTool.logoAssetName` and the files are
-        // written by `scripts/tools/make_assets.py`. If those two conventions
-        // ever drift, every logo silently disappears and the app still builds,
-        // runs and looks *almost* right — which is the worst kind of broken.
-        //
-        // The threshold is deliberately well below what is currently bundled:
-        // this is a canary for the naming convention, not a target for how many
-        // brands answered a build-time request.
-        #expect(ToolArtwork.bundledCount >= 100,
-                "only \(ToolArtwork.bundledCount) logos resolved — check logoAssetName against Assets.xcassets")
-    }
-
-    @Test("a tool with no logo is not given an invented one")
-    @MainActor
-    func missingLogosStayMissing() {
-        // The rule the Tools screen exists to keep: a real mark, or none. If
-        // every tool resolved, something is substituting a placeholder.
-        #expect(ToolArtwork.bundledCount <= StudyTool.allCases.count)
-    }
-
     /// Four tiles were named after one brand and opened another site. Two of
     /// the names were piracy sites, "Sci-Hub Alternatives" and "Library Genesis
     /// Info", so a tile could read as sending students to pirated material.
@@ -98,16 +65,6 @@ struct ToolCatalogTests {
         #expect(StudyTool.ibDocuments.url.host() == "ibo.org")
     }
 
-    /// The renamed tools keep their case, because the bundled artwork is named
-    /// after it: `gen.py` pins the ID. Deriving it from the new name instead
-    /// would leave both tiles without the logo they shipped with.
-    @Test("a renamed tool still shows its logo")
-    @MainActor
-    func renamedToolsKeepTheirLogo() {
-        #expect(ToolArtwork.has(.hemingwayGrade))
-        #expect(ToolArtwork.has(.libraryGenesisInfo))
-    }
-
     /// Checked by opening each one on 14 November 2026: Open Access Button and
     /// Cram have shut down, typewritermode.com no longer exists, and
     /// socratic.org lands on a Google Search page. usgs.gov and noisli.com do
@@ -121,5 +78,91 @@ struct ToolCatalogTests {
         }
         #expect(hosts.contains("www.usgs.gov"))
         #expect(hosts.contains("www.noisli.com"))
+    }
+}
+
+/// A tool is another company's product, and its logo is that company's
+/// trademark, which Albus has no permission to use (App Store Review Guideline
+/// 5.2.1). 170 of them shipped in builds 1 to 7. A tool is now its name and one
+/// line about why to open it. These guard against a picture coming back, bundled
+/// with the app or drawn by the views that show a tool; `ToolRequestTests` guards
+/// against one fetched from the network.
+///
+/// The Sign in with Apple button is not affected. The system draws it, so it is
+/// neither a file here nor an `Image` in a tool's view.
+@MainActor
+@Suite("Tools have no logos")
+struct ToolLogoTests {
+
+    /// `ios/App/Albus`, found from this file's own path (`ios/App/AlbusTests`).
+    /// The tests run on the same Mac as the source, in the simulator.
+    private static var appSources: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Albus")
+    }
+
+    /// Every path under `ios/App/Albus`, relative to it.
+    private static func appPaths() throws -> [String] {
+        try FileManager.default.subpathsOfDirectory(atPath: appSources.path)
+    }
+
+    @Test("the only picture the app is built from is its own icon")
+    func onlyTheAppIconIsBundled() throws {
+        let pictures: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "avif",
+                                     "svg", "pdf", "ico", "icns", "tif", "tiff", "bmp"]
+        let found = try Self.appPaths().filter {
+            pictures.contains(($0 as NSString).pathExtension.lowercased())
+        }
+        // Equal to the icon, not just free of others, so it can't pass by
+        // looking in the wrong place.
+        #expect(found == ["Assets.xcassets/AppIcon.appiconset/AppIcon.png"],
+                "a picture was added to the app: \(found)")
+    }
+
+    @Test("no tool has a picture in the built app")
+    func noToolResolvesToAPicture() {
+        for tool in StudyTool.allCases {
+            for name in ["logo-\(tool.rawValue)", tool.rawValue, tool.name, tool.host] {
+                #expect(UIImage(named: name) == nil, "\(tool.name) has a picture named \(name)")
+            }
+        }
+    }
+
+    @Test("a tool is drawn as words everywhere it is shown", arguments: [
+        ("Components/Controls.swift", "struct ToolChip: View"),
+        ("Screens/ToolsScreen.swift", "private struct ToolCard: View"),
+        ("Screens/ToolsScreen.swift", "struct LeavingSheet: View"),
+    ])
+    func toolsAreDrawnAsWords(file: String, declaration: String) throws {
+        let source = try String(contentsOf: Self.appSources.appendingPathComponent(file),
+                                encoding: .utf8)
+        let body = try #require(Self.block(startingAt: declaration, in: source),
+                                "\(declaration) is not in \(file)")
+        #expect(body.contains("Text(tool.name)"), "\(declaration) no longer shows the tool's name")
+        // Whole words, so `accessibilityLabel(` is not taken for a `Label(`, which
+        // carries an icon. The last two are how a lettered tile would be made.
+        for mark in [#"\b(Async)?Image\("#, #"\bLabel\("#, #"\bToolIcon\b"#,
+                     #"\bname\.first\b"#, #"\bname\.prefix\b"#] {
+            #expect(body.range(of: mark, options: .regularExpression) == nil,
+                    "\(declaration) draws a mark for a tool: \(mark)")
+        }
+    }
+
+    /// The text from `declaration` to the brace that closes it.
+    private static func block(startingAt declaration: String, in source: String) -> String? {
+        guard let start = source.range(of: declaration) else { return nil }
+        var depth = 0
+        for index in source[start.upperBound...].indices {
+            switch source[index] {
+            case "{": depth += 1
+            case "}":
+                depth -= 1
+                if depth == 0 { return String(source[start.lowerBound...index]) }
+            default: break
+            }
+        }
+        return nil
     }
 }

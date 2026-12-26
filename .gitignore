@@ -40,8 +40,7 @@ ios/AlbusCore/.build/
 # Real Supabase values — template is Config.example.xcconfig
 ios/App/Config.xcconfig
 
-# Fetched brand artwork. Not committed: the asset catalogue holds the same
-# PNGs and is what the app builds from. `python3 scripts/tools/make_assets.py
-# --restore` puts this directory back from the catalogue, no network needed.
+# Other companies' logos. Nothing writes this folder any more, but a checkout
+# from before 26 December 2026 can still have it, and this repository is public.
 scripts/tools/logos/
 __pycache__/

@@ -17,9 +17,10 @@ retakes them in a few minutes.
 
 - The Home cards read "PROBLEM_SET" and "LAB_REPORT" (the stored values) until
   the label fix. Screenshot 1 needs a build with that fix.
-- The task screen (old screenshot 2) is left out. Under each step it shows
-  other companies' tool logos (Scrivener, Ulysses, Gemini), which is the same
-  trademark question as the Tools tab. The set is now five: Home, rubric,
+- The task screen (old screenshot 2) is left out. Under each step it showed
+  other companies' tool logos (Scrivener, Ulysses, Gemini). The logos were
+  removed on 26 December, but it still names the tools, so it stays out for the
+  same reason as the Tools tab. The set is now five: Home, rubric,
   focus, marking, and the month if it looks full enough.
 - The month view is optional. The planner puts sessions in the first days, so a
   month of sample work shows dots on only three days. It is only worth using
@@ -52,9 +53,10 @@ app as it is. With no frame, upload the plain captures in the same order.
 
 Why these and not others:
 
-- **Not the Tools tab.** It is a wall of other companies' logos. Showing them
-  in the App Store's own artwork invites a trademark question in review, and
-  the tools are other websites, not Albus. The listing describes them in words.
+- **Not the Tools tab.** It is a list of other companies' product names. Showing
+  them in the App Store's own artwork invites a trademark question in review,
+  and the tools are other websites, not Albus. The listing describes them in
+  words.
 - **Not the paywall, the sign-in screen or Settings.** They show nothing a
   student would choose the app for.
 - **Screenshot 4 says "on Plus and Pro"**, because marking is paid and the
@@ -111,7 +113,9 @@ by AI.
 
 Both were taken on 7 December 2026, after build 1.0 (6) was uploaded from
 `main` at `2fa6c26`. Build 1.0 (7) (`9864782`, #81) changes only the sign-in
-screen and Settings, which no screenshot shows, so all of them still match it.
+screen and Settings, and build 1.0 (8) only the study tools, on the Tools tab
+and under a task's steps. No screenshot shows any of those, so all of them still
+match.
 
 **Screenshot 4** is a real marking made on the owner's iPhone on build 6 and
 saved as `4-marking.png` (1320 × 2868, no transparency). It shows 7/16: an

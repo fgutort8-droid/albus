@@ -91,54 +91,12 @@ struct ToolsScreen: View {
         // backwards. Destructive confirmations elsewhere in the app stay
         // native, where recognition matters more than character.
         .sheet(item: $confirming) { tool in
-            leavingSheet(tool)
-        }
-    }
-
-    /// "You're about to leave Albus."
-    private func leavingSheet(_ tool: StudyTool) -> some View {
-        AlbusSheetScaffold(
-            eyebrow: "Leaving Albus",
-            title: "Open \(tool.name)?",
-            primaryTitle: "Open link",
-            primaryAction: {
-                openURL(tool.url)
-                confirming = nil
-            },
-            onCancel: { confirming = nil },
-            detents: [.height(340)]
-        ) {
-            HStack(spacing: Tokens.Spacing.m) {
-                ToolIcon(tool: tool, side: 44, cornerRadius: 11)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tool.name)
-                        .font(Tokens.Typography.cardTitle)
-                        .foregroundStyle(Tokens.Palette.ink)
-                    Text(tool.host)
-                        .font(Tokens.Typography.caption)
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                }
-                Spacer()
-            }
-            .padding(Tokens.Spacing.l)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Tokens.Palette.cardSurface,
-                        in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-            .overlay {
-                RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                    .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-            }
-
-            // Why Albus is sending them there. The reason is the reason this
-            // catalogue exists at all, so it gets the room the system dialog
-            // never gave it.
-            AlbusNote(tool.reason)
-
-            Text("This opens \(tool.host). Albus doesn't include your account details "
-                 + "or work in the link.")
-                .font(Tokens.Typography.micro)
-                .foregroundStyle(Tokens.Palette.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
+            LeavingSheet(tool: tool,
+                         onOpen: {
+                             openURL(tool.url)
+                             confirming = nil
+                         },
+                         onCancel: { confirming = nil })
         }
     }
 
@@ -148,9 +106,9 @@ struct ToolsScreen: View {
             Screen { GraderScreen() }
         } label: {
             HStack(spacing: Tokens.Spacing.m) {
-                // The mascot, not a letter and not an SF Symbol. Every other
-                // tile here shows a real logo or nothing; this one is ours, so
-                // it shows the thing the app is.
+                // The only picture on this screen. Every other tile is another
+                // company's product and shows no mark at all (`StudyTool`);
+                // this one is ours, so it shows the thing the app is.
                 AlbusCactus(size: 44, mood: .busy)
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -240,10 +198,6 @@ struct ToolsScreen: View {
             Button(action: action) {
                 GlassCard(padding: Tokens.Spacing.m) {
                     VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                        // Nothing at all when no logo is bundled: the name is
-                        // already the loudest thing on the card, and a made-up
-                        // mark would be worse than an honest gap.
-                        ToolIcon(tool: tool)
                         Text(tool.name)
                             .font(Tokens.Typography.label)
                             .fontWeight(.semibold)
@@ -257,13 +211,61 @@ struct ToolsScreen: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+                    // Room for a two-line name and a two-line reason, so cards
+                    // side by side stay the same height.
+                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
                 }
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(tool.name). \(tool.reason)")
             .accessibilityHint("Opens \(tool.host) via its link")
+        }
+    }
+}
+
+/// "You're about to leave Albus."
+struct LeavingSheet: View {
+    let tool: StudyTool
+    let onOpen: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        AlbusSheetScaffold(
+            eyebrow: "Leaving Albus",
+            title: "Open \(tool.name)?",
+            primaryTitle: "Open link",
+            primaryAction: onOpen,
+            onCancel: onCancel,
+            detents: [.height(340)]
+        ) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tool.name)
+                    .font(Tokens.Typography.cardTitle)
+                    .foregroundStyle(Tokens.Palette.ink)
+                Text(tool.host)
+                    .font(Tokens.Typography.caption)
+                    .foregroundStyle(Tokens.Palette.inkMuted)
+            }
+            .padding(Tokens.Spacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Tokens.Palette.cardSurface,
+                        in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
+            .overlay {
+                RoundedRectangle(cornerRadius: Tokens.Radius.card)
+                    .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
+            }
+
+            // Why Albus is sending them there. The reason is the reason this
+            // catalogue exists at all, so it gets the room the system dialog
+            // never gave it.
+            AlbusNote(tool.reason)
+
+            Text("This opens \(tool.host). Albus doesn't include your account details "
+                 + "or work in the link.")
+                .font(Tokens.Typography.micro)
+                .foregroundStyle(Tokens.Palette.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
