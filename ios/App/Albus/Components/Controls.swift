@@ -101,11 +101,9 @@ struct FilterChipRow<Filter: Hashable>: View {
 
 /// An external tool Albus suggests for a step.
 ///
-/// `compact` is the small mark shown on a collapsed step; the full form adds
-/// the name and the reason it is being suggested.
-///
-/// A tool with no bundled logo shows its *name* rather than a stand-in glyph.
-/// A name is not a fake identity — an invented mark is.
+/// `compact` is the name alone, shown on a collapsed step; the full form adds
+/// the reason it is being suggested. Words only: a tool has no logo and nothing
+/// standing in for one (`StudyTool`).
 struct ToolChip: View {
     let tool: StudyTool
     var compact: Bool = false
@@ -113,39 +111,30 @@ struct ToolChip: View {
 
     var body: some View {
         if compact {
-            if ToolArtwork.has(tool) {
-                ToolIcon(tool: tool, side: 22, cornerRadius: 7)
-                    .accessibilityLabel(tool.name)
-            } else {
-                Text(tool.name)
-                    .font(Tokens.Typography.micro)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-                    .lineLimit(1)
-                    .padding(.horizontal, Tokens.Spacing.s)
-                    .frame(height: 22)
-                    .background(Tokens.Palette.cardSurface,
-                                in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-                    }
-            }
+            Text(tool.name)
+                .font(Tokens.Typography.micro)
+                .foregroundStyle(Tokens.Palette.inkSecondary)
+                .lineLimit(1)
+                .padding(.horizontal, Tokens.Spacing.s)
+                .frame(height: 22)
+                .background(Tokens.Palette.cardSurface,
+                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
+                }
         } else {
             Button { action?() } label: {
-                HStack(spacing: Tokens.Spacing.s) {
-                    ToolIcon(tool: tool, side: 24, cornerRadius: 7)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(tool.name)
-                            .font(Tokens.Typography.label)
-                            .foregroundStyle(Tokens.Palette.ink)
-                        Text(tool.reason)
-                            .font(Tokens.Typography.micro)
-                            .foregroundStyle(Tokens.Palette.inkMuted)
-                    }
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(tool.name)
+                        .font(Tokens.Typography.label)
+                        .foregroundStyle(Tokens.Palette.ink)
+                    Text(tool.reason)
+                        .font(Tokens.Typography.micro)
+                        .foregroundStyle(Tokens.Palette.inkMuted)
                 }
-                .padding(.leading, 7)
-                .padding(.trailing, Tokens.Spacing.m)
+                .lineLimit(1)
+                .padding(.horizontal, Tokens.Spacing.m)
                 .padding(.vertical, 7)
                 .background(Tokens.Palette.cardSurface,
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))

@@ -108,17 +108,13 @@ struct ToolsScreen: View {
             onCancel: { confirming = nil },
             detents: [.height(340)]
         ) {
-            HStack(spacing: Tokens.Spacing.m) {
-                ToolIcon(tool: tool, side: 44, cornerRadius: 11)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tool.name)
-                        .font(Tokens.Typography.cardTitle)
-                        .foregroundStyle(Tokens.Palette.ink)
-                    Text(tool.host)
-                        .font(Tokens.Typography.caption)
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                }
-                Spacer()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tool.name)
+                    .font(Tokens.Typography.cardTitle)
+                    .foregroundStyle(Tokens.Palette.ink)
+                Text(tool.host)
+                    .font(Tokens.Typography.caption)
+                    .foregroundStyle(Tokens.Palette.inkMuted)
             }
             .padding(Tokens.Spacing.l)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -148,9 +144,9 @@ struct ToolsScreen: View {
             Screen { GraderScreen() }
         } label: {
             HStack(spacing: Tokens.Spacing.m) {
-                // The mascot, not a letter and not an SF Symbol. Every other
-                // tile here shows a real logo or nothing; this one is ours, so
-                // it shows the thing the app is.
+                // The only picture on this screen. Every other tile is another
+                // company's product and shows no mark at all (`StudyTool`);
+                // this one is ours, so it shows the thing the app is.
                 AlbusCactus(size: 44, mood: .busy)
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -240,10 +236,6 @@ struct ToolsScreen: View {
             Button(action: action) {
                 GlassCard(padding: Tokens.Spacing.m) {
                     VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                        // Nothing at all when no logo is bundled: the name is
-                        // already the loudest thing on the card, and a made-up
-                        // mark would be worse than an honest gap.
-                        ToolIcon(tool: tool)
                         Text(tool.name)
                             .font(Tokens.Typography.label)
                             .fontWeight(.semibold)
@@ -257,7 +249,9 @@ struct ToolsScreen: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+                    // Room for a two-line name and a two-line reason, so cards
+                    // side by side stay the same height.
+                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
                 }
             }
             .buttonStyle(.plain)

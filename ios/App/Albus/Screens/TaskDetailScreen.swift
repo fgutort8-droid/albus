@@ -536,7 +536,7 @@ private struct StepRow: View {
     private var showsCard: Bool { isNext || isExpanded }
 
     /// The reason those tools are here, in a student's words. Without it the
-    /// chips are three logos with no argument behind them.
+    /// chips are three names with no argument behind them.
     private var toolReason: String? {
         (step.need ?? StudyTool.inferredNeed(for: step))?.label
     }
@@ -600,15 +600,18 @@ private struct StepRow: View {
                     .strikethrough(isDone)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+
+                // Under the title, not beside it: three names are wider than
+                // most titles, and would squeeze the step into a thin column.
+                if !showsCard && !tools.isEmpty {
+                    FlowLayout(spacing: Tokens.Spacing.xs) {
+                        ForEach(tools) { ToolChip(tool: $0, compact: true) }
+                    }
+                    .padding(.top, 2)
+                }
             }
 
             Spacer(minLength: Tokens.Spacing.xs)
-
-            if !showsCard && !tools.isEmpty {
-                HStack(spacing: Tokens.Spacing.xs) {
-                    ForEach(tools) { ToolChip(tool: $0, compact: true) }
-                }
-            }
 
             Text(DurationText.short(minutes: step.estimatedMinutes))
                 .font(Tokens.Typography.mono)

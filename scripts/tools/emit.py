@@ -23,8 +23,7 @@ def ident(name):
     if s[0].isdigit(): s = "t" + s
     return s
 
-# A renamed tool keeps the ID `gen.IDS` gives it, so its case and its
-# `logo-<id>` asset stay where they were.
+# A renamed tool keeps the ID `gen.IDS` gives it, so its case stays put.
 ids = [IDS.get(t[0]) or ident(t[0]) for t in T]
 assert len(ids) == len(set(ids)), [i for i in ids if ids.count(i) > 1]
 
@@ -37,17 +36,11 @@ import AlbusCore
 /// compile-time constant, so nothing a model wrote or a student typed can
 /// become a URL the app opens, and the whole list works offline.
 ///
-/// **On logos.** A tool shows its real logo or it shows nothing. It never shows
-/// a colour this app invented for it: Notion is not teal because a palette said
-/// so, and a made-up brand colour is the loudest possible tell that nobody
-/// checked. `ToolIcon` renders the asset named `logo-<id>` when one is bundled
-/// and falls back to a neutral monogram-free placeholder otherwise — so a tool
-/// carries no colour of its own, and dropping artwork in later touches no code.
-///
-/// Runtime favicon fetching was considered and rejected: it would tell two
-/// hundred companies when a student opens this tab, cost a request per tile,
-/// and leave the screen broken offline. Logos are fetched at build time by
-/// `fetch_logos.py` and reviewed by hand.
+/// **No logos.** These are other companies' products, and their logos are their
+/// trademarks, which Albus has no permission to use (App Store Review
+/// Guideline 5.2.1). So a tool is its name and one line about why to open it.
+/// It has no logo and nothing standing in for one: no letter, no symbol, no
+/// colour. `ToolLogoTests` fails if a picture comes back.
 enum StudyTool: String, CaseIterable, Identifiable, Sendable {
 ''']
 
@@ -113,24 +106,21 @@ out.append("""    }
     /// `heavy` wants an install, an account, or a format to learn.
     enum Setup: Sendable { case light, heavy }
 
-    /// Name, host, category, symbol, the one line explaining why you would open
-    /// it, and what it is actually for. Kept in one table so a new tool is a
-    /// single edit.
-    ///
-    /// No colour here on purpose — see the note on logos above.
+    /// Name, host, category, the one line explaining why you would open it, and
+    /// what it is actually for. Kept in one table so a new tool is a single edit.
     private var spec: (name: String, host: String, category: Category,
-                       symbol: String, reason: String,
+                       reason: String,
                        needs: [Need], areas: [Area], setup: Setup) {
         switch self {
 """)
 
 for t, i in zip(T, ids):
-    name, host, cat, sym, _tint, why = t
+    name, host, cat, why = t
     needs = ", ".join("." + swift_case(n) for n in cap.TOOL_NEEDS[name])
     areas = ", ".join("." + swift_case(a) for a in cap.TOOL_AREAS.get(name, []))
     setup = ".heavy" if name in cap.HEAVY_SETUP else ".light"
     out.append(
-        f'        case .{i}: ("{name}", "{host}", .{cat}, "{sym}", "{why}", '
+        f'        case .{i}: ("{name}", "{host}", .{cat}, "{why}", '
         f'[{needs}], [{areas}], {setup})\n')
 
 out.append('''        }
@@ -144,11 +134,6 @@ out.append('''        }
     /// Subjects it is specifically for; empty means it suits any.
     var areas: [Area] { spec.areas }
     var setup: Setup { spec.setup }
-    /// Shape-only fallback used when no real logo is bundled. Rendered in a
-    /// neutral ink, never a brand colour this app guessed at.
-    var symbolName: String { spec.symbol }
-    /// Asset name a bundled brand logo would use.
-    var logoAssetName: String { "logo-\\(rawValue)" }
 
     /// Shown to a student when asked where a tap will take them.
     var host: String { spec.host }

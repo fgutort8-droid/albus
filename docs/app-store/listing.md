@@ -8,8 +8,11 @@ on Sonnet) and #78 (no scale question) changed what a student and a reviewer
 see. Build 1.0 (7), from `9864782`, adds only #81 (anonymous usage counts with
 PostHog): a line on the sign-in screen and an Analytics switch in Settings.
 The "no tracking" claims below were updated for it on 7 December; nothing a
-reviewer is asked to do changed. If the submitted build is newer than
-`9864782`, re-check the review notes against it.
+reviewer is asked to do changed. The build after it, 1.0 (8), adds only the
+removal of other companies' logos from the study tools (26 December): each tool
+is now its name and one line about it. The description and the review notes
+never mentioned the logos, so their text is the same. If anything else is in the
+submitted build, re-check the review notes against it.
 
 Text in a code block is ready to paste into App Store Connect. Lengths were
 counted, not estimated.
@@ -114,7 +117,7 @@ Terms of use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 | Estimated mark, a comment per criterion, what to improve | `grade_prompt.ts`, `GradeResultView`. Without a rubric the server strips marks. |
 | Choose which criteria to mark | The Grader's "Criteria to mark" list (#66), shown only when the rubric has two or more criteria and each carries 1 to 1000 marks (`GraderScreen.canNarrow`, #78); the total covers only the ticked criteria. |
 | A rubric is marked out of its marks | The editor requires "Total marks" (`RubricDraft.isSavable`, #77). A marking comes back out of the sum of the marked criteria's own marks when any carry marks, and out of the entered total only otherwise or when the whole rubric is marked with none (`Rubric.markedOutOf`, which mirrors `statedTotal` in `grade_prompt.ts`). The Grader never asks for a scale (#78). An older rubric without a total gets "Add its total", which opens its editor. |
-| More than 200 study tools | 221 (`StudyTool`, counted 27 November; the file has not changed since, checked 7 December); `ToolCatalogTests` requires at least 200. |
+| More than 200 study tools | 221 (`StudyTool`, counted 26 December, when the logos were removed; no tool or link changed); `ToolCatalogTests` requires at least 200. |
 | Plan limits | `public.plans` (`0034_three_plans.sql`, `20260915120000`) and the paywall's own list (`PaywallScreen` `lines`), which match. |
 | Fair use | `20260916090000_tighten_fair_use_ceilings.sql`; the hourly and daily limits in `public.plans`. |
 | Tasks stay on the phone | `LocalAccount`; nothing downloads tasks. |
@@ -161,7 +164,7 @@ AI plans".
 
 Each product needs a review screenshot: a capture of the paywall with that
 plan's card selected. Taken on 7 December 2026 from `main` at `2fa6c26` (the
-code in build 1.0 (6); build 1.0 (7) does not change the plans screen) and saved in
+code in build 1.0 (6); builds 1.0 (7) and (8) do not change the plans screen) and saved in
 `Albus AI/3 App Store/Review screenshots/Build 6 (7 Dec)/` as `plus-monthly.png`,
 `plus-yearly.png`, `pro-monthly.png` and `pro-yearly.png`, each 1320 × 2868
 with no transparency. They show the App Store's own prices, in US dollars
@@ -323,13 +326,15 @@ Do not choose the Kids category.
   the Keychain). `ITSAppUsesNonExemptEncryption` is `NO` in the build, so App
   Store Connect should not ask. If it does, the app qualifies for the
   exemption. See `verification.md`.
-- Content rights: the Tools list shows other companies' names and logos, each
-  only to identify the website it opens. So the answer to "does the app
-  contain, show or access third-party content" is Yes. The next question asks
-  you to confirm you have the rights to it. That confirmation is yours to
-  make, not something this document can settle. What the code does: 170 of the
-  221 tools show the site's own logo, fetched from the site
-  (`scripts/tools/fetch_logos.py`); the rest show a lettered tile. If a
-  company objects, its logo is removed (`scripts/tools/README.md`).
+- Content rights: the Tools list shows other companies' names, each only to
+  identify the website it opens. So the answer to "does the app contain, show
+  or access third-party content" is Yes. The next question asks you to confirm
+  you have the rights to it. That confirmation is yours to make, not something
+  this document can settle. What the code does: each of the 221 tools shows its
+  name, one line written for Albus, and, before it opens, the site's address.
+  No tool has a logo, a letter, an icon or a colour, and the only picture in the
+  app is its own icon. Builds 1.0 (1) to (7) showed 170 of the sites' own logos;
+  they were removed on 26 December because Albus had no permission to use them
+  (guideline 5.2.1). `ToolLogoTests` fails if one comes back.
 - Trader status under the EU's Digital Services Act is the owner's open
   decision and is not answered here.
