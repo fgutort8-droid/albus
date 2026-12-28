@@ -100,6 +100,8 @@ struct GraderScreen: View {
     @State private var editingRubric: RubricDraft?
     @State private var rubricPhotoPicking = false
     @State private var rubricPhoto: PhotosPickerItem?
+    /// Reads a photo of a rubric; only the one chosen last counts.
+    @State private var rubricScan = WorkInput()
     @State private var syncFailure: String?
     /// Set when a new rubric was asked for with the plan's rubrics used up.
     @State private var rubricLimitReached: Int?
@@ -285,33 +287,29 @@ struct GraderScreen: View {
         .photosPicker(isPresented: $workPhotoPicking, selection: $photo, matching: .images)
         .photosPicker(isPresented: $rubricPhotoPicking, selection: $rubricPhoto, matching: .images)
         .onChange(of: editingRubric?.id) { _, opened in
-            if opened != nil { rubricPhoto = nil }
+            // A photo still being read must not replace what is being written.
+            if opened != nil { rubricScan.clear() }
         }
         // A choice of criteria belongs to the rubric it was made on.
         .onChange(of: chosenRubric?.id) { leftOutCriteria = [] }
         .onChange(of: rubricPhoto) { _, item in
             guard let item else { return }
+            rubricPhoto = nil // so that the same photo can be chosen once more
             Task {
-                var text: String?
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
-                    text = try? await WorkExtractor.text(from: .image(image))
-                }
-                // It may have taken long to come from iCloud. It counts unless
-                // the student has chosen another or opened the editor since.
-                guard rubricPhoto == item else { return }
-                rubricPhoto = nil // so that the same photo can be chosen once more
-                guard let text else {
+                switch await rubricScan.words(ofPhoto: { try await item.loadTransferable(type: Data.self) }) {
+                case nil:
+                    return // the student has moved on
+                case .failure:
                     syncFailure = "No words found in that photo of the rubric. Try one in good light with the page flat, or paste it."
-                    return
+                case .success(let text):
+                    // Straight into the editor rather than saved silently: OCR of a
+                    // photographed handout is worth a glance before it becomes the
+                    // thing a grade is based on.
+                    var draft = RubricDraft.empty
+                    draft.body = text.cappedForServer(Rubric.maxBodyCharacters)
+                    draft.name = "Photographed rubric"
+                    editingRubric = draft
                 }
-                // Straight into the editor rather than saved silently: OCR of a
-                // photographed handout is worth a glance before it becomes the
-                // thing a grade is based on.
-                var draft = RubricDraft.empty
-                draft.body = text.cappedForServer(Rubric.maxBodyCharacters)
-                draft.name = "Photographed rubric"
-                editingRubric = draft
             }
         }
         // `.text` lets a rich-text file be picked too. That one isn't read, and
@@ -505,12 +503,16 @@ struct GraderScreen: View {
                 // A photo can take long to come from iCloud. A text that is
                 // there already doesn't have to wait for it.
                 if !work.text.isEmpty {
-                    Button("Keep my text") { work.useTheBox() }
-                        .font(Tokens.Typography.label)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Tokens.Palette.accent)
-                        .buttonStyle(.plain)
-                        .frame(minHeight: 44)
+                    Button { work.useTheBox() } label: {
+                        Text("Keep my text")
+                            .font(Tokens.Typography.label)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Tokens.Palette.accent)
+                            // Inside the label, so the whole height takes a tap.
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }

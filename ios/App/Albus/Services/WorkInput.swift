@@ -87,6 +87,19 @@ final class WorkInput {
         return task
     }
 
+    /// The words of a photo that is not the work: a rubric's. Nil when another
+    /// photo was chosen since, or `clear` was called: this one no longer counts,
+    /// whether it could be read or not.
+    func words(ofPhoto load: @escaping @MainActor () async throws -> Data?) async
+        -> Result<String, WorkExtractor.Failure>? {
+        clear()
+        let reading = readPhoto(load)
+        await reading.value
+        guard !reading.isCancelled else { return nil }
+        if let failure { return .failure(failure) }
+        return text.isEmpty ? nil : .success(text)
+    }
+
     /// The student stays with what is in the box, whatever file or photo came
     /// before.
     func useTheBox() {

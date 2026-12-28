@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Albus
 
 /// The Grader marks what is in the text box. While a newly chosen file was being
@@ -232,10 +233,52 @@ struct WorkInputTests {
                 "the text can be kept while a file is being read and after it couldn't be")
     }
 
-    @Test("a rubric photo that arrives late changes nothing once the student has moved on")
-    func lateRubricPhoto() throws {
-        let screen = try Self.screen()
-        #expect(screen.contains("guard rubricPhoto == item else { return }"))
-        #expect(screen.contains("if opened != nil { rubricPhoto = nil }"))
+    /// A real picture with words on it, which the phone's own reader can read.
+    private func picture(of words: String) -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 900, height: 200)).pngData { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 900, height: 200))
+            words.draw(at: CGPoint(x: 40, y: 60), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 64), .foregroundColor: UIColor.black,
+            ])
+        }
+    }
+
+    @Test("of rubric photos, only the one chosen last counts, however late another arrives", arguments: [true, false])
+    func lateRubricPhoto(olderCanBeRead: Bool) async {
+        let scan = WorkInput()
+        let slow = picture(of: "Older rubric"), quick = picture(of: "Newer rubric")
+        let arrives = Gate(), asked = Gate()
+
+        let older = Task { await scan.words(ofPhoto: {
+            asked.open()
+            await arrives.wait()
+            return olderCanBeRead ? slow : nil
+        }) }
+        await asked.wait()
+        let newer = await scan.words(ofPhoto: { quick })
+        arrives.open()
+
+        #expect(await older.value == nil)
+        #expect(newer == .success("Newer rubric"))
+    }
+
+    @Test("a rubric photo says when it can't be read, and nothing once the student has moved on")
+    func rubricPhotoFailsOrIsDropped() async {
+        let scan = WorkInput()
+        #expect(await scan.words(ofPhoto: { nil }) == .failure(.unreadable))
+
+        let arrives = Gate(), asked = Gate()
+        let late = picture(of: "Late rubric")
+        let reading = Task { await scan.words(ofPhoto: { asked.open(); await arrives.wait(); return late }) }
+        await asked.wait()
+        scan.clear() // what opening the editor does
+        arrives.open()
+        #expect(await reading.value == nil)
+    }
+
+    @Test("opening the rubric editor drops a photo still being read")
+    func theEditorDropsALatePhoto() throws {
+        #expect(try Self.screen().contains("if opened != nil { rubricScan.clear() }"))
     }
 }
