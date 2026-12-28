@@ -5,6 +5,15 @@ import { BREAKDOWN_JSON_SCHEMA } from "./breakdown_schema.ts";
 import { GRADE_JSON_SCHEMA } from "./grade_prompt.ts";
 import { HttpError } from "./http.ts";
 
+/**
+ * How long one request may take, from the start to the last byte of the answer.
+ *
+ * Just under the 150 seconds an Edge Function has to answer in. Past that the
+ * function is stopped where it stands, before it can say what happened or hand
+ * the student's marking back.
+ */
+export const ANSWER_WITHIN_MS = 140_000;
+
 let client: Anthropic | null = null;
 
 function getClient(): Anthropic {
@@ -17,11 +26,7 @@ function getClient(): Anthropic {
   // otherwise turn one reserved grading into several billed generations. A
   // student may retry from the app, but that new attempt must pass every rate,
   // entitlement, risk and monetary gate again.
-  //
-  // The timeout is just under the 150 seconds an Edge Function has to answer
-  // in. Past that the function is stopped where it stands, before it can say
-  // what happened or hand the student's marking back.
-  client = new Anthropic({ apiKey, maxRetries: 0, timeout: 140_000 });
+  client = new Anthropic({ apiKey, maxRetries: 0, timeout: ANSWER_WITHIN_MS });
   return client;
 }
 
@@ -109,6 +114,32 @@ function providerFailure(
   return new ProviderResponseError(new HttpError(502, "UPSTREAM_REJECTED", rejected), usage);
 }
 
+/** What to say when there is no answer: one that may come later, and one that won't. */
+const NO_ANSWER = {
+  plan: ["Plan generation is unavailable.", "Plan generation failed."],
+  marking: ["Marking is unavailable right now.", "Albus could not mark this work."],
+} as const;
+
+/** One request to Claude, and its whole answer or the reason there is none. */
+async function ask(
+  what: keyof typeof NO_ANSWER,
+  request: Anthropic.MessageCreateParamsNonStreaming,
+): Promise<Anthropic.Message> {
+  const anthropic = getClient();
+  try {
+    // The library's own timeout stops counting when the answer starts, so one
+    // that starts and then stalls would outlast it. This one doesn't stop.
+    const signal = AbortSignal.timeout(ANSWER_WITHIN_MS);
+    return await anthropic.messages.create(request, { signal });
+  } catch (e) {
+    // The library names its own failures. Anything else is an answer that
+    // broke off: it stalled past the deadline, or the connection dropped.
+    const failure = e instanceof Anthropic.APIError ? e : { status: undefined, type: null };
+    const [unavailable, rejected] = NO_ANSWER[what];
+    throw providerFailure(failure, unavailable, rejected);
+  }
+}
+
 /**
  * Room for a plan and for the reasoning the model does before writing it.
  *
@@ -148,7 +179,7 @@ export async function generateBreakdown(
 ): Promise<GenerationResult> {
   let usage: GenerationUsage | null = null;
   try {
-    const response = await getClient().messages.create({
+    const response = await ask("plan", {
       model,
       max_tokens: BREAKDOWN_MAX_TOKENS,
       // cache_control on the system block: the rubric is identical for every
@@ -163,7 +194,7 @@ export async function generateBreakdown(
       output_config: {
         format: { type: "json_schema", schema: BREAKDOWN_JSON_SCHEMA },
       },
-    } as Anthropic.MessageCreateParamsNonStreaming);
+    });
 
     usage = readUsage(response.usage);
     // The AI declined the topic. The student's task is as real as it was, so
@@ -201,10 +232,8 @@ export async function generateBreakdown(
     }
     return { raw, model, ...usage };
   } catch (e) {
+    if (e instanceof ProviderResponseError) throw e;
     if (e instanceof HttpError) throw new ProviderResponseError(e, usage);
-    if (e instanceof Anthropic.APIError) {
-      throw providerFailure(e, "Plan generation is unavailable.", "Plan generation failed.");
-    }
     if (usage) {
       throw new ProviderResponseError(
         new HttpError(502, "MALFORMED_RESPONSE", "The answer came back unreadable."),
@@ -234,7 +263,7 @@ export async function gradeWork(
 ): Promise<GenerationResult> {
   let usage: GenerationUsage | null = null;
   try {
-    const response = await getClient().messages.create({
+    const response = await ask("marking", {
       model,
       // Sized to the *bounded* output, not to a round number.
       //
@@ -252,7 +281,7 @@ export async function gradeWork(
       output_config: {
         format: { type: "json_schema", schema: GRADE_JSON_SCHEMA },
       },
-    } as Anthropic.MessageCreateParamsNonStreaming);
+    });
 
     usage = readUsage(response.usage);
     if (response.stop_reason === "refusal") {
@@ -287,14 +316,8 @@ export async function gradeWork(
     }
     return { raw, model, ...usage };
   } catch (e) {
+    if (e instanceof ProviderResponseError) throw e;
     if (e instanceof HttpError) throw new ProviderResponseError(e, usage);
-    if (e instanceof Anthropic.APIError) {
-      throw providerFailure(
-        e,
-        "Marking is unavailable right now.",
-        "Albus could not mark this work.",
-      );
-    }
     if (usage) {
       throw new ProviderResponseError(
         new HttpError(502, "MALFORMED_RESPONSE", "The answer came back unreadable."),

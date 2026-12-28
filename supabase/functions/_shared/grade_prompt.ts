@@ -345,16 +345,19 @@ export function rubricCacheKey(rubric: RubricContext | null): string {
     rubric?.name ?? "",
     (rubric?.criteria ?? []).map((c) => `${c.code}:${c.name}:${c.marks}`).join("|"),
   ];
-  // Only when there is some, so a rubric without any keeps the key it had.
-  const text = [rubric?.body ?? "", ...(rubric?.criteria ?? []).map((c) => c.guidance ?? "")];
-  if (text.some((t) => t !== "")) parts.push("text:" + JSON.stringify(text));
+  // There for every rubric, even one with no text. Marks saved before this part
+  // existed don't say what the text was, so they must match nothing: a rubric
+  // whose text was taken out since would get the marks given with it.
+  if (rubric) {
+    const text = [rubric.body ?? "", ...rubric.criteria.map((c) => c.guidance ?? "")];
+    parts.push("text:" + JSON.stringify(text));
+  }
   if (rubric?.onlyListed) {
     parts.push(
       "only:" + JSON.stringify(rubric.criteria.map((c) => [c.code, c.name, c.marks, c.guidance])),
     );
   }
-  // Added only when it reaches the prompt, so every key saved before it
-  // existed still matches.
+  // Only when it reaches the prompt: one that doesn't changes nothing.
   const total = statedTotal(rubric);
   if (total != null) parts.push(`total:${total}`);
   return parts.join("\u0000");

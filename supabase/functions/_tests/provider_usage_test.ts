@@ -10,7 +10,7 @@ const PROVIDER_STATUS: Record<string, number> = {
 /** Turned away before a model ran, so nothing was used and nothing is owed. */
 const TURNED_AWAY = ["rejected", "rate-limit", "overloaded", "overloaded-503"];
 /** May have reached the model, so what it used is unknown. */
-const UNKNOWN = ["transport", "server-error"];
+const UNKNOWN = ["transport", "server-error", "stalled", "stalled-error", "broke-off"];
 
 Deno.test("provider response accounting survives unusable results without logging provider text", async (t) => {
   const env = {
@@ -23,10 +23,12 @@ Deno.test("provider response accounting survives unusable results without loggin
   const originalFetch = globalThis.fetch;
   const originalServe = Deno.serve;
   const originalError = console.error;
+  const originalTimeout = AbortSignal.timeout;
   const handlers: ((r: Request) => Promise<Response>)[] = [];
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const logs: string[] = [];
   const providerRequests: Record<string, unknown>[] = [];
+  const deadlines: number[] = [];
   let mode = "refusal";
   let providerCalls = 0;
   const usage = {
@@ -54,6 +56,22 @@ Deno.test("provider response accounting survives unusable results without loggin
         providerCalls++;
         providerRequests.push(await request.clone().json());
         if (mode === "transport") throw new Error("SENTINEL_STUDENT_CONTENT");
+        // The answer starts at once and then nothing more comes, or its
+        // connection drops.
+        if (mode.startsWith("stalled") || mode === "broke-off") {
+          const signal = init?.signal;
+          const body = new ReadableStream({
+            start(stream) {
+              stream.enqueue(new TextEncoder().encode('{"id":"unit","content":[{"SENTINEL'));
+              if (mode === "broke-off") stream.error(new TypeError("SENTINEL_STUDENT_CONTENT"));
+              signal?.addEventListener("abort", () => stream.error(signal.reason));
+            },
+          });
+          return new Response(body, {
+            status: mode === "stalled-error" ? 500 : 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
         if (mode in PROVIDER_STATUS) {
           return reply({
             type: "error",
@@ -125,13 +143,22 @@ Deno.test("provider response accounting survives unusable results without loggin
           "overloaded",
           "overloaded-503",
           "server-error",
+          "stalled",
+          "stalled-error",
+          "broke-off",
         ]
       ) {
         await t.step(`${endpoint === 0 ? "planning" : "grading"}: ${failure}`, async () => {
           mode = failure;
           calls.length = 0;
           logs.length = 0;
+          deadlines.length = 0;
           providerCalls = 0;
+          // The real deadline, only sooner.
+          AbortSignal.timeout = (ms) => {
+            deadlines.push(ms);
+            return originalTimeout.call(AbortSignal, failure.startsWith("stalled") ? 50 : ms);
+          };
           const body = endpoint === 0
             ? {
               title: "Unit assignment",
@@ -151,6 +178,9 @@ Deno.test("provider response accounting survives unusable results without loggin
           const answer = await response.text();
           assertEquals(answer.includes("SENTINEL_STUDENT_CONTENT"), false);
           assertEquals(providerCalls, 1, "one reservation must permit only one provider request");
+          // An Edge Function has 150 seconds to answer in, whatever the AI does.
+          assertEquals(deadlines.length, 1);
+          assertEquals(deadlines[0] < 150_000, true);
           const writes = calls.filter((c) => c.name === "finalize_ai_usage");
           assertEquals(writes.length, 1);
           // Unknown keeps the whole reservation for a day; zero gives it back.
@@ -168,7 +198,8 @@ Deno.test("provider response accounting survives unusable results without loggin
             writes[0].args.p_cache_write_tokens,
             writes[0].args.p_cache_read_tokens,
           ], used);
-          if (failure === "transport") {
+          if (UNKNOWN.includes(failure)) {
+            assertEquals(response.status, 503);
             assertEquals(JSON.parse(answer).error, "UPSTREAM_UNAVAILABLE");
           }
           // The app removes a task the server answers with 422 and keeps one it
@@ -230,13 +261,26 @@ Deno.test("provider response accounting survives unusable results without loggin
             }),
           );
         for (
-          const deadline of ["+275760-09-13T00:00:00Z", "-000099-01-01T00:00:00Z", "3026-01-01"]
+          const deadline of [
+            "+275760-09-13T00:00:00Z",
+            "+010000-01-01T00:00:00Z",
+            "0000-06-01T00:00:00Z",
+            "-000099-01-01T00:00:00Z",
+          ]
         ) {
           providerCalls = 0;
           const response = await plan({ deadline });
           assertEquals(response.status, 422);
           assertEquals((await response.json()).error, "INVALID_DEADLINE");
           assertEquals(providerCalls, 0);
+        }
+        // The app removes a task whose plan is refused with 422, and lets the
+        // student pick any year: a date that can be saved is planned.
+        for (const deadline of ["2045-06-01T10:00:00Z", "9999-12-31T23:00:00Z"]) {
+          providerCalls = 0;
+          const response = await plan({ deadline });
+          assertEquals((await response.json()).error, "REFUSED");
+          assertEquals(providerCalls, 1);
         }
         const odd = await plan({ task_type: "SENTINEL_TYPE" });
         assertEquals(odd.status, 422);
@@ -280,6 +324,7 @@ Deno.test("provider response accounting survives unusable results without loggin
       ], [90000, 20, 4000, 5000]);
     });
   } finally {
+    AbortSignal.timeout = originalTimeout;
     globalThis.fetch = originalFetch;
     Deno.serve = originalServe;
     console.error = originalError;

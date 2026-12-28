@@ -841,17 +841,20 @@ Deno.test("the total is the chosen criteria's, not the whole rubric's", () => {
   assertEquals(grade.totalMarks, 12);
 });
 
-Deno.test("a rubric with no text of its own keeps the cache key it always had", () => {
+Deno.test("marks saved before the key held the rubric's text never come back", () => {
   const bare = {
     ...THREE,
     criteria: THREE.criteria.map((c) => ({ ...c, guidance: null })),
     body: null,
   };
-  assertEquals(
-    rubricCacheKey(bare),
-    [bare.name, bare.criteria.map((c) => `${c.code}:${c.name}:${c.marks}`).join("|")]
-      .join("\u0000"),
-  );
+  // The older key, which was the same with the text and without it: marks given
+  // against `THREE` were saved under it, and `bare` is `THREE` with its text
+  // taken out.
+  const older = [THREE.name, THREE.criteria.map((c) => `${c.code}:${c.name}:${c.marks}`).join("|")]
+    .join("\u0000");
+  assert(rubricCacheKey(bare) !== older);
+  assert(rubricCacheKey(THREE) !== older);
+  assertEquals(rubricCacheKey(bare), rubricCacheKey({ ...bare, body: "" }));
   assertEquals(rubricCacheKey(null), "\u0000");
   // Choosing every criterion is the whole rubric, not a narrowed one.
   assertEquals(rubricCacheKey(selectCriteria(THREE, [0, 1, 2])), rubricCacheKey(THREE));

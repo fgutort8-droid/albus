@@ -11,9 +11,17 @@
  */
 const UNWANTED = /[^\P{Cc}\t\n\r]|[\u202A-\u202E\u2066-\u2069]/gu;
 
+/**
+ * Page breaks and the rarer ways to start a line, which an exported file can
+ * use. Taken out like the rest, the last word of one page would run into the
+ * first of the next.
+ */
+const LINE_BREAKS = /[\v\f\u0085]/g;
+
 /** At most `max` characters of `raw`, without the above. For the student's text and the AI's. */
 export function cleanText(raw: string, max = Number.MAX_SAFE_INTEGER): string {
   return raw
+    .replace(LINE_BREAKS, "\n")
     .replace(UNWANTED, "")
     .slice(0, max)
     .replace(/[\uD800-\uDBFF]$/, "")

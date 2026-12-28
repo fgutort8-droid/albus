@@ -20,6 +20,11 @@ Deno.test("what the database refuses, and what reverses a line, is taken out", (
   assertEquals(cleanText("\uD83D start, \uDE00 middle"), "\uFFFD start, \uFFFD middle");
 });
 
+Deno.test("a page break is a new line, not a gap that closes up", () => {
+  assertEquals(cleanText("the end.\fThe start"), "the end.\nThe start");
+  assertEquals(cleanText("one\u000Btwo\u0085three"), "one\ntwo\nthree");
+});
+
 Deno.test("a limit never leaves half an emoji behind", () => {
   assertEquals(cleanText("ab\u{1F600}", 3), "ab");
   assertEquals(cleanText("ab\u{1F600}", 4), "ab\u{1F600}");

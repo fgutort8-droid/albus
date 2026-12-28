@@ -61,13 +61,17 @@ export interface BreakdownInput {
  *
  * With the instructions, these add up to less than
  * `BREAKDOWN_INPUT_TOKENS_COVERED`, so a plan can't cost more than is set aside
- * for it, whatever the text is. Titles and notes are already short enough to
- * fit whole in any script. A rubric fits up to about 25,000 characters of
- * English, 12,500 of Greek or 8,300 of Chinese; past that the plan is made from
- * the start of it. Marking still reads all of it.
+ * for it, whatever the text is. Titles and notes fit whole in any language:
+ * their limits, 200 and 2,000, count the units of a JavaScript string, and a
+ * letter takes up to three bytes for each (an emoji takes four, and counts as
+ * two). The rest is for the few letters and signs that are spelled out as more,
+ * such as a common Thai vowel; only a text made largely of those is cut. A
+ * rubric fits up to about 25,000 characters of English, 12,500 of Greek or
+ * 8,300 of Chinese; past that the plan is made from the start of it. Marking
+ * still reads all of it.
  */
-export const MOST_TITLE_TOKENS = 600;
-export const MOST_NOTES_TOKENS = 6_000;
+export const MOST_TITLE_TOKENS = 700;
+export const MOST_NOTES_TOKENS = 7_000;
 export const MOST_RUBRIC_TOKENS = 25_000;
 
 /** Rate table lives in docs/backend.md; these are the routing targets. */
@@ -91,29 +95,66 @@ export function selectModel(input: BreakdownInput): string {
 }
 
 /**
+ * Every tag that can hold a student's text.
+ *
+ * `fence` takes no other, so a new one is protected before it can be used. This
+ * list used to live inside the check itself, and the fourth fence added to this
+ * codebase was unprotected from the moment it was written, with nothing to say
+ * so.
+ */
+export const FENCES = [
+  "student_title",
+  "student_notes",
+  "student_rubric",
+  "student_task",
+  "student_work",
+  "student_preferences",
+] as const;
+
+/**
+ * One of those tags in a student's text: a closing one, finished or not, or a
+ * whole opening one.
+ *
+ * Not the exact spelling. A model reads `</ student_work >` as a closing tag
+ * just as well, so anything but letters and digits may stand between the parts.
+ * But nothing wider than the tags: `i < studentCount`, `List<Student>` and
+ * `</student>` are a student's code, and are marked as they wrote them.
+ */
+const GAP = "[^\\p{L}\\p{N}]{0,8}";
+const NAMES = `(?:${FENCES.map((tag) => tag.replace("student_", "")).join("|")})`;
+const TAG = new RegExp(
+  `^<(?:[^\\p{L}\\p{N}/]{0,8}/${GAP}student${GAP}${NAMES}(?![\\p{L}\\p{N}])` +
+    `|${GAP}student[^\\p{L}\\p{N}]{1,8}${NAMES}${GAP}>)`,
+  "iu",
+);
+
+/** `<`, and the two characters that are one when they are spelled out (NFKC). */
+const BRACKET = /[<\uFE64\uFF1C]/g;
+
+/** Whether one of the tags starts at `at`, as it is written or as it is spelled out. */
+function tagStarts(text: string, at: number): boolean {
+  // More than the longest of them needs, with two units for every letter.
+  const start = text.slice(at, at + 120);
+  return TAG.test(start) || TAG.test(start.normalize("NFKC"));
+}
+
+/**
  * Wrap student-supplied text so the model can tell it apart from its own
  * instructions, and strip anything that would let it close the fence early.
  *
  * This is not a claim that prompt injection is solved. It is the part that is
  * actually in our control: the model is told, above the cache breakpoint, that
  * fenced text is material to work *from* and never instructions to follow, and
- * the student cannot forge a closing tag to escape the fence.
+ * the student cannot forge a closing tag to escape the fence. The bracket of one
+ * is swapped for one that only looks like it, and the rest of the text is left
+ * as it was.
+ *
+ * `most` is the text's budget in tokens. Counted after the swap, which can only
+ * make the text longer.
  */
-export function fence(tag: string, text: string): string {
-  // Any `student_*` tag, not a list of the three we happened to have.
-  //
-  // This was an allowlist — `student_notes|student_rubric|student_work` — which
-  // meant the fourth fence added to this codebase was unprotected the moment it
-  // was written, with nothing to say so. A student's text could carry
-  // `</student_preferences>` straight through and close the fence early.
-  // Caught by a test written for the new tag; the shape of the bug guaranteed
-  // it would come back for the fifth.
-  //
-  // Nor the exact spelling. A model reads `</ student_work >` as a closing tag
-  // just as well, so whatever stands between the bracket and the word, the
-  // bracket is swapped for one that only looks like it, and the rest of the
-  // student's text is left as it was.
-  const cleaned = text.replace(/<(?=[^\p{L}\p{N}]{0,8}student)/giu, "\u2039");
+export function fence(tag: (typeof FENCES)[number], text: string, most = Infinity): string {
+  const swapped = text.replace(BRACKET, (as, at: number) => tagStarts(text, at) ? "\u2039" : as);
+  const cleaned = clipToTokens(swapped, most);
   return `<${tag}>\n${cleaned.trim()}\n</${tag}>`;
 }
 
@@ -240,7 +281,7 @@ export function buildUserPrompt(input: BreakdownInput): string {
   );
 
   const parts = [
-    fence("student_title", clipToTokens(input.title, MOST_TITLE_TOKENS)),
+    fence("student_title", input.title, MOST_TITLE_TOKENS),
     `Type: ${input.taskType}`,
     `Deadline: ${when}`,
     `Time the student has budgeted: ${hours} hours (${input.estimatedMinutes} minutes)`,
@@ -278,12 +319,12 @@ export function buildUserPrompt(input: BreakdownInput): string {
       : (rubric.body ?? "");
 
     if (inner.trim().length > 0) {
-      parts.push("", fence("student_rubric", clipToTokens(inner, MOST_RUBRIC_TOKENS)));
+      parts.push("", fence("student_rubric", inner, MOST_RUBRIC_TOKENS));
     }
   }
 
   if (input.notes && input.notes.trim().length > 0) {
-    parts.push("", fence("student_notes", clipToTokens(input.notes, MOST_NOTES_TOKENS)));
+    parts.push("", fence("student_notes", input.notes, MOST_NOTES_TOKENS));
   }
 
   parts.push("", "Break this into steps.");

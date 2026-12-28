@@ -42,9 +42,6 @@ interface RequestBody {
 
 const PRIORITIES = new Set(["low", "normal", "high"]);
 
-/** Further off than this is a slip of the date picker, or a date Postgres can't hold. */
-const MAX_DEADLINE_DISTANCE_MS = 10 * 366 * 86_400_000;
-
 /** Everything here is attacker-controlled. Validate before it reaches the model. */
 function parseBody(body: RequestBody) {
   const title = typeof body.title === "string" ? cleanText(body.title).trim() : "";
@@ -65,8 +62,13 @@ function parseBody(body: RequestBody) {
   if (!Number.isFinite(deadlineMs)) {
     throw new HttpError(422, "INVALID_DEADLINE", "Deadline must be an ISO-8601 timestamp.");
   }
-  if (Math.abs(deadlineMs - Date.now()) > MAX_DEADLINE_DISTANCE_MS) {
-    throw new HttpError(422, "INVALID_DEADLINE", "That deadline is years away. Check the date.");
+  // Postgres can't read the years JavaScript writes with a sign, before 1 and
+  // after 9999. Found out when the plan is saved, that is after paying for it.
+  // Any other date stands, however far off: the app takes a task away when its
+  // plan is refused here, and its date picker has no last year.
+  const year = new Date(deadlineMs).getUTCFullYear();
+  if (year < 1 || year > 9999) {
+    throw new HttpError(422, "INVALID_DEADLINE", "That date is too far away. Check the year.");
   }
 
   const minutes = Number(body.estimated_minutes);
