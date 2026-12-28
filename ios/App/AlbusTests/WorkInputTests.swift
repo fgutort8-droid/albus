@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Albus
 
 /// The Grader marks what is in the text box. While a newly chosen file was being
@@ -152,6 +153,23 @@ struct WorkInputTests {
         #expect(work.text == older && work.label == nil)
     }
 
+    @Test("a text that is there already doesn't have to wait for a slow photo")
+    func keepingTheText() async throws {
+        let file = try write(newer, as: "essay.txt")
+        defer { remove(file) }
+        let work = WorkInput()
+        work.text = older
+        let arrives = Gate()
+        let reading = work.read(isPhoto: true) { await arrives.wait(); return ("Photo of your work", .file(file)) }
+        #expect(!work.canContinue)
+
+        work.useTheBox()
+        #expect(work.canContinue)
+        arrives.open()
+        await reading.value
+        #expect(work.text == older && work.label == nil)
+    }
+
     @Test("of two files, the last one chosen counts, whichever is read first", arguments: [true, false])
     func lastChoiceCounts(firstCanBeRead: Bool) async throws {
         let first = try write(firstCanBeRead ? "The first file." : "", as: "first.txt")
@@ -198,14 +216,108 @@ struct WorkInputTests {
         #expect(work.text.isEmpty && work.label == nil && work.failure == nil)
     }
 
-    /// The button is SwiftUI, so this reads the screen's own source, like
-    /// `GraderPhotoRowTests`.
-    @Test("only a Continue button that follows this rule leads from the work to its rubric")
-    func theButtonFollowsTheRule() throws {
-        let screen = try String(contentsOf: URL(fileURLWithPath: #filePath)
+    /// The buttons and pickers are SwiftUI, so the last two tests read the
+    /// screen's own source, like `GraderPhotoRowTests`.
+    private static func screen() throws -> String {
+        try String(contentsOf: URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Albus/Screens/GraderScreen.swift"), encoding: .utf8)
+    }
+
+    @Test("only a Continue button that follows this rule leads from the work to its rubric")
+    func theButtonFollowsTheRule() throws {
+        let screen = try Self.screen()
         #expect(screen.contains(#"PrimaryButton(title: "Continue", isEnabled: work.canContinue) { stage = .rubric }"#))
         #expect(screen.components(separatedBy: "stage = .rubric").count - 1 == 1)
+        #expect(screen.components(separatedBy: "{ work.useTheBox() }").count - 1 == 2,
+                "the text can be kept while a file is being read and after it couldn't be")
+    }
+
+    /// A real picture with words on it, which the phone's own reader can read.
+    private func picture(of words: String) -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 900, height: 200)).pngData { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 900, height: 200))
+            words.draw(at: CGPoint(x: 40, y: 60), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 64), .foregroundColor: UIColor.black,
+            ])
+        }
+    }
+
+    @Test("of rubric photos, only the one chosen last counts, however late another arrives", arguments: [true, false])
+    func lateRubricPhoto(olderCanBeRead: Bool) async {
+        let scan = WorkInput()
+        let slow = picture(of: "Older rubric"), quick = picture(of: "Newer rubric")
+        let arrives = Gate(), asked = Gate()
+        var used: [Result<String, WorkExtractor.Failure>] = []
+
+        let older = scan.words {
+            asked.open()
+            await arrives.wait()
+            return olderCanBeRead ? slow : nil
+        } use: { used.append($0) }
+        await asked.wait()
+        await scan.words { quick } use: { used.append($0) }.value
+        arrives.open()
+        await older.value
+
+        #expect(used == [.success("Newer rubric")])
+    }
+
+    @Test("a rubric photo says when it can't be read")
+    func rubricPhotoFails() async {
+        var used: [Result<String, WorkExtractor.Failure>] = []
+        await WorkInput().words { nil } use: { used.append($0) }.value
+        #expect(used == [.failure(.unreadable)])
+    }
+
+    @Test("a rubric photo is dropped by what happens right after choosing it, before it has loaded")
+    func droppedBeforeItStarts() async {
+        let scan = WorkInput()
+        let photo = picture(of: "Some rubric")
+        var loads = 0
+        var used: [String] = []
+
+        let overtaken = scan.words { loads += 1; return photo } use: { _ in used.append("overtaken") }
+        let chosenNext = scan.words { loads += 1; return photo } use: { _ in used.append("next") }
+        #expect(loads == 0, "neither has started to load yet")
+        await overtaken.value
+        await chosenNext.value
+        #expect(used == ["next"])
+
+        let dropped = scan.words { photo } use: { _ in used.append("dropped") }
+        scan.clear() // what opening the editor does
+        await dropped.value
+        #expect(used == ["next"])
+    }
+
+    @Test("a rubric photo is used in the step that finishes it, so nothing can come between", arguments: [true, false])
+    func usedAsItFinishes(canBeRead: Bool) async {
+        let scan = WorkInput()
+        let photo = canBeRead ? picture(of: "Some rubric") : nil
+        var used = 0, finished = 0
+
+        let reading = scan.words { photo } use: { _ in
+            used += 1
+            finished += scan.isReading ? 0 : 1
+        }
+        while scan.isReading {
+            #expect(used == 0)
+            await Task.yield()
+        }
+        #expect(used == 1 && finished == 1, "no moment in which it is finished and not used yet")
+        await reading.value
+        #expect(used == 1)
+    }
+
+    @Test("every way into the rubric editor drops a photo still being read, at once")
+    func theEditorDropsALatePhoto() throws {
+        let screen = try Self.screen()
+        #expect(screen.contains("rubricScan.clear()\n        editingRubric = draft\n"))
+        #expect(screen.components(separatedBy: "editingRubric = ").count - 1 == 1,
+                "nothing else opens the editor")
+        #expect(screen.contains("rubricScan.clear() // no editor may open over the marking\n        stage = .marking\n"))
+        #expect(screen.components(separatedBy: " edit(").count - 1 == 4,
+                "the function, an empty rubric, one without a total, and a photographed one")
     }
 }

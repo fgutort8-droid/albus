@@ -100,6 +100,8 @@ struct GraderScreen: View {
     @State private var editingRubric: RubricDraft?
     @State private var rubricPhotoPicking = false
     @State private var rubricPhoto: PhotosPickerItem?
+    /// Reads a photo of a rubric; only the one chosen last counts.
+    @State private var rubricScan = WorkInput()
     @State private var syncFailure: String?
     /// Set when a new rubric was asked for with the plan's rubrics used up.
     @State private var rubricLimitReached: Int?
@@ -289,21 +291,19 @@ struct GraderScreen: View {
         .onChange(of: rubricPhoto) { _, item in
             guard let item else { return }
             rubricPhoto = nil // so that the same photo can be chosen once more
-            Task {
-                guard let data = try? await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data),
-                      let text = try? await WorkExtractor.text(from: .image(image))
-                else {
+            rubricScan.words { try await item.loadTransferable(type: Data.self) } use: { scanned in
+                switch scanned {
+                case .failure:
                     syncFailure = "No words found in that photo of the rubric. Try one in good light with the page flat, or paste it."
-                    return
+                case .success(let text):
+                    // Straight into the editor rather than saved silently: OCR of a
+                    // photographed handout is worth a glance before it becomes the
+                    // thing a grade is based on.
+                    var draft = RubricDraft.empty
+                    draft.body = text.cappedForServer(Rubric.maxBodyCharacters)
+                    draft.name = "Photographed rubric"
+                    edit(draft)
                 }
-                // Straight into the editor rather than saved silently: OCR of a
-                // photographed handout is worth a glance before it becomes the
-                // thing a grade is based on.
-                var draft = RubricDraft.empty
-                draft.body = text.cappedForServer(Rubric.maxBodyCharacters)
-                draft.name = "Photographed rubric"
-                editingRubric = draft
             }
         }
         // `.text` lets a rich-text file be picked too. That one isn't read, and
@@ -491,7 +491,24 @@ struct GraderScreen: View {
         }
 
         if work.isReading {
-            WorkingLine(text: "Reading it…")
+            HStack {
+                WorkingLine(text: "Reading it…")
+                Spacer()
+                // A photo can take long to come from iCloud. A text that is
+                // there already doesn't have to wait for it.
+                if !work.text.isEmpty {
+                    Button { work.useTheBox() } label: {
+                        Text("Keep my text")
+                            .font(Tokens.Typography.label)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Tokens.Palette.accent)
+                            // Inside the label, so the whole height takes a tap.
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
         if let unread = work.failure {
             ProblemCard(title: unread.headline(fromPhoto: work.failedPhoto),
@@ -593,7 +610,7 @@ struct GraderScreen: View {
             // rubric added here is a real saved rubric rather than a one-off
             // that vanishes after marking.
             importRow("Type or paste a rubric", "Saved for next time", "doc.text") {
-                whenRoomForRubric { editingRubric = .empty }
+                whenRoomForRubric { edit(.empty) }
             }
             importRow("Choose a photo of a rubric", "From a handout or the board", "photo") {
                 whenRoomForRubric { rubricPhotoPicking = true }
@@ -626,7 +643,7 @@ struct GraderScreen: View {
     /// button then marks.
     private func afterRubric() {
         if needsTotal, let rubric = chosenRubric ?? chosenAssignment?.rubric {
-            editingRubric = RubricDraft(rubric)
+            edit(RubricDraft(rubric))
         } else {
             startMarking()
         }
@@ -688,6 +705,13 @@ struct GraderScreen: View {
     static func criteriaToMark(count: Int, leftOut: Set<Int>) -> [Int]? {
         guard count > 1, !leftOut.isEmpty else { return nil }
         return (0..<count).filter { !leftOut.contains($0) }
+    }
+
+    /// The only way into the rubric editor. A photo still being read is dropped
+    /// at once, so it can't replace what is being written.
+    private func edit(_ draft: RubricDraft) {
+        rubricScan.clear()
+        editingRubric = draft
     }
 
     /// Runs `start` when the plan has room for one more rubric. When it has
@@ -1202,6 +1226,7 @@ struct GraderScreen: View {
         // is not saved: it would land among whoever's tasks the phone holds now.
         let accountGeneration = accountDeletion.generation
         let localGeneration = localAccount.generation
+        rubricScan.clear() // no editor may open over the marking
         stage = .marking
         failure = nil
 
