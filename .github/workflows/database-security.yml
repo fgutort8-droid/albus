@@ -1,30 +1,11 @@
 name: Database security
 
-# Database containers are useful but not free. Run this only when the database
-# security surface changes; an iOS-only pull request gets no value from pulling
-# Postgres images again.
+# Every pull request, with no `paths:` filter, because this is a required check:
+# GitHub waits for ever for a required check that a filter skipped. It takes two
+# or three minutes, less than the iOS job beside it.
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'supabase/migrations/**'
-      - 'supabase/tests/**'
-      - 'supabase/functions/delete-account/**'
-      - 'supabase/functions/_shared/**'
-      - 'scripts/security/delete-account-boundary.py'
-      - 'supabase/config.toml'
-      - 'scripts/security-concurrency-local.sh'
-      - 'scripts/security/financial-concurrency.py'
-      - 'scripts/security/apple-only-signin.py'
-      - 'scripts/security/advisor-lints.sh'
-      - 'scripts/security/advisor-allowlist.json'
-      - 'scripts/tests/advisor-gate-test.sh'
-      - 'scripts/bring-up-project-2026-10-25.sh'
-      - 'scripts/tests/bring-up-project-db-test.sh'
-      - 'scripts/deploy-advisor-fixes-2026-11-03.sh'
-      - 'scripts/tests/deploy-advisor-fixes-db-test.sh'
-      - 'scripts/tests/fixtures/supabase-auto-enable-rls.sql'
-      - '.github/workflows/database-security.yml'
 
 permissions:
   contents: read

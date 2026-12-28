@@ -16,7 +16,8 @@ name: Greptile gate
 # without a 5/5 anywhere. A gate that guards everything except itself is not a
 # gate. Under `pull_request_target` both the workflow and the checkout come
 # from the base branch, which only a merge can change — and a merge needs the
-# gate.
+# gate. (Branch protection requires a pull request, so nothing is pushed
+# straight to `main`: docs/merge-gate-protection.json.)
 #
 # The standard danger of `pull_request_target` is that it runs trusted code
 # with a privileged token, so a workflow that checks out and executes pull
