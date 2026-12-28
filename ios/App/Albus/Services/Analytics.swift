@@ -283,6 +283,7 @@ final class Analytics {
 @MainActor
 final class PostHogSink: AnalyticsSink {
     private var sdk: PostHogSDK = .shared
+    private var config: PostHogConfig?
     private let isolated: Bool
     private let tune: (PostHogConfig) -> Void
 
@@ -330,6 +331,7 @@ final class PostHogSink: AnalyticsSink {
         } else {
             sdk.setup(config)
         }
+        self.config = config
     }
 
     func capture(_ name: String, properties: [String: Any]) {
@@ -344,8 +346,14 @@ final class PostHogSink: AnalyticsSink {
         }
     }
 
+    /// A new random id and a new session, made on the phone and told to nobody.
+    ///
+    /// Not `sdk.reset()`. In 3.98.2 that also asks PostHog for feature flags,
+    /// which Albus doesn't use, in a request that carries the time zone and a
+    /// device id no reset replaces, and it asks even when counting is off.
     func reset() {
-        sdk.reset()
+        config?.storageManager?.setAnonymousId(UUID().uuidString.lowercased())
+        sdk.startSession()
     }
 
     /// For tests: sends what is queued now.

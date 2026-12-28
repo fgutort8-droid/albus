@@ -44,6 +44,23 @@ struct SessionStorageTests {
         #expect(try storage.retrieve(key: "never-written") == nil)
     }
 
+    /// The app's own session settings against an answer that says it may be
+    /// kept, which is what the system's default settings then do with it.
+    @Test("no request or answer is kept in the system's cache file")
+    func nothingIsCached() async throws {
+        let configuration = Backend.sessionConfiguration()
+        #expect(configuration.urlCache == nil)
+        configuration.protocolClasses = [CacheableAnswer.self]
+
+        var request = URLRequest(url: URL(string: "https://unit.invalid/\(UUID().uuidString)")!)
+        request.setValue("Bearer synthetic", forHTTPHeaderField: "Authorization")
+        let (body, _) = try await URLSession(configuration: configuration).data(for: request)
+        #expect(body == Data("{}".utf8))
+        // It is written just after the answer arrives.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(URLCache.shared.cachedResponse(for: request) == nil)
+    }
+
     @Test("legacy credentials migrate without leaving plaintext", arguments: ["sb-session-unit-auth-token", "supabase.session"])
     func legacyMigration(key: String) throws {
         let defaults = isolated(), keychain = MemoryKeychain()
@@ -972,4 +989,19 @@ private final class SignOutRaceTransport: URLProtocol, @unchecked Sendable {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() { timer?.invalidate() }
+}
+
+/// Answers every request, and allows the answer to be kept.
+private final class CacheableAnswer: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json", "Cache-Control": "max-age=3600"])!,
+            cacheStoragePolicy: .allowed)
+        client?.urlProtocol(self, didLoad: Data("{}".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }

@@ -343,7 +343,7 @@ struct TaskDetailScreen: View {
             // An empty list, not a warning: nothing has gone wrong yet.
             EmptyLine(title: "No steps yet", actionTitle: "Add a step") { addingStep = true }
         } else if let next = steps.first(where: { $0.completedAt == nil }) {
-            AlbusNote("**\(next.title)** is next in your plan.", isBusy: true)
+            AlbusNote(naming: next.title, " is next in your plan.", isBusy: true)
         } else {
             AlbusNote("Every step is done. **Hand it in** and take the evening back.")
         }

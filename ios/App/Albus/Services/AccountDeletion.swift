@@ -280,6 +280,9 @@ enum AccountLocalData {
         PendingDeletions.clear(defaults: defaults)
         PendingRubricDeletions.clear(defaults: defaults)
         RefusedAssignments.clear(defaults: defaults)
+        // The system's cache file, where PostHog's library leaves what it sends.
+        // Albus's own requests stay out of it (`Backend.sessionConfiguration`).
+        URLCache.shared.removeAllCachedResponses()
     }
 
     static func removeQuarantinedStores(at store: URL, includingOriginal: Bool = false) throws {

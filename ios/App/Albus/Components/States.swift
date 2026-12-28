@@ -283,8 +283,22 @@ struct AlbusNote: View {
     let text: AttributedString
     var isBusy: Bool = false
 
+    /// Albus's own wording, where `**two stars**` make a phrase bold. Never put
+    /// something a student or the AI wrote inside it: use `naming:` below.
     init(_ text: String, isBusy: Bool = false) {
         self.text = (try? AttributedString(markdown: text)) ?? AttributedString(text)
+        self.isBusy = isBusy
+    }
+
+    /// A line about something with a name, in bold: a task, a step, a file.
+    ///
+    /// The name is shown exactly as it was written. Read as formatting, one
+    /// holding `[words](address)` would become a link, and one with a star or
+    /// an underscore in it would lose them.
+    init(_ before: String = "", naming name: String, _ after: String = "", isBusy: Bool = false) {
+        var bold = AttributedString(name)
+        bold.inlinePresentationIntent = .stronglyEmphasized
+        self.text = AttributedString(before) + bold + AttributedString(after)
         self.isBusy = isBusy
     }
 

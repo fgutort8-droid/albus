@@ -47,6 +47,19 @@ struct ErrorStatesTests {
                 == "As of \(morning.formatted(date: .omitted, time: .shortened)). Couldn't check your plan for changes.")
     }
 
+    @Test("a name in one of Albus's notes is shown as it was typed, never as a link or formatting")
+    func namesAreNotFormatting() {
+        let name = "[Read this](https://example.com) *now* my_final_draft.pdf"
+        let note = AlbusNote("Marking ", naming: name, ". Pick another below to change it.")
+        #expect(String(note.text.characters) == "Marking \(name). Pick another below to change it.")
+        #expect(note.text.runs.allSatisfy { $0.link == nil })
+        let bold = note.text.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }
+        #expect(bold.map { String(note.text[$0.range].characters) } == [name])
+        // Albus's own wording still gets its bold.
+        let own = AlbusNote("Every step is done. **Hand it in** and take the evening back.")
+        #expect(String(own.text.characters) == "Every step is done. Hand it in and take the evening back.")
+    }
+
     private func defaults() -> UserDefaults {
         UserDefaults(suiteName: "albus.error-states.tests.\(UUID())")!
     }

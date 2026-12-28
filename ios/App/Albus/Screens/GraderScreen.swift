@@ -465,7 +465,7 @@ struct GraderScreen: View {
         // sees the screen. Saying so is the difference between "already sorted"
         // and "my tap did nothing".
         if let chosen = chosenAssignment {
-            AlbusNote("Marking **\(chosen.title)**. Pick another below to change it.")
+            AlbusNote("Marking ", naming: chosen.title, ". Pick another below to change it.")
         }
 
         if !markableAssignments.isEmpty {
@@ -518,7 +518,7 @@ struct GraderScreen: View {
             }
         }
         if let sourceLabel, !work.isEmpty {
-            AlbusNote("Read **\(sourceLabel)** — \(wordCount) words.", isBusy: true)
+            AlbusNote("Read ", naming: sourceLabel, " — \(wordCount) words.", isBusy: true)
         }
 
         PrimaryButton(title: "Continue", isEnabled: wordCount > 30) { stage = .rubric }

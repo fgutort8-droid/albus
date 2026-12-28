@@ -1,0 +1,38 @@
+import Foundation
+import Testing
+@testable import Albus
+
+@Suite("Reading a file to mark")
+struct WorkExtractorTests {
+
+    private func read(_ contents: String, as name: String) async throws -> String {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("albus-extract-\(UUID())", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent(name)
+        try Data(contents.utf8).write(to: file)
+        return try await WorkExtractor.text(from: .file(file))
+    }
+
+    @Test("a rich-text file is read as its words, without the formatting codes")
+    func richText() async throws {
+        let rtf = #"{\rtf1\ansi\deff0{\fonttbl{\f0 Helvetica;}}\f0\fs24 The tide \b turns\b0  at dawn.\par Second line.}"#
+        #expect(try await read(rtf, as: "essay.rtf") == "The tide turns at dawn.\nSecond line.")
+        // By what is in it, not by its name.
+        #expect(try await read(rtf, as: "essay.txt") == "The tide turns at dawn.\nSecond line.")
+    }
+
+    @Test("a plain-text file is read exactly as written")
+    func plainText() async throws {
+        let text = "The {tide} turns \\ at dawn.\n\nSecond paragraph, with café and 日本語."
+        #expect(try await read(text + "\n", as: "essay.md") == text)
+    }
+
+    @Test("a rich-text file with no words says so instead of being marked")
+    func emptyRichText() async {
+        await #expect(throws: WorkExtractor.Failure.empty) {
+            _ = try await read(#"{\rtf1\ansi\deff0 }"#, as: "empty.rtf")
+        }
+    }
+}

@@ -68,16 +68,18 @@ struct ToolCatalogTests {
     /// Checked by opening each one on 14 November 2026: Open Access Button and
     /// Cram have shut down, typewritermode.com no longer exists, and
     /// socratic.org lands on a Google Search page. usgs.gov and noisli.com do
-    /// not answer without `www.`, and a tile opens the host exactly as written.
+    /// not answer without `www.`, and since December 2026 nor does
+    /// physicsclassroom.com; a tile opens the host exactly as written.
     @Test("no tile opens a site that has closed or an address that does not answer")
     func destinationsAreStillThere() {
         let hosts = Set(StudyTool.allCases.compactMap { $0.url.host() })
         for gone in ["openaccessbutton.org", "typewritermode.com", "cram.com", "socratic.org",
-                     "usgs.gov", "noisli.com"] {
+                     "usgs.gov", "noisli.com", "physicsclassroom.com"] {
             #expect(!hosts.contains(gone), "\(gone) is back")
         }
         #expect(hosts.contains("www.usgs.gov"))
         #expect(hosts.contains("www.noisli.com"))
+        #expect(hosts.contains("www.physicsclassroom.com"))
     }
 }
 

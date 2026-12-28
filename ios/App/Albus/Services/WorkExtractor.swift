@@ -67,14 +67,25 @@ enum WorkExtractor {
             return try await text(fromPDF: url)
         }
 
-        // Plain text, markdown, rtf-as-text and anything else that is really
-        // just characters. Word and Pages files are zip containers and are not
+        // Plain text, markdown and anything else that is really just
+        // characters. Word and Pages files are zip containers and are not
         // handled — the student is told to export or paste rather than being
         // given a page of XML to look at.
-        guard let data = try? Data(contentsOf: url),
-              let string = String(data: data, encoding: .utf8)
-                        ?? String(data: data, encoding: .isoLatin1)
-        else { throw Failure.unreadable }
+        guard let data = try? Data(contentsOf: url) else { throw Failure.unreadable }
+        let string: String?
+        if data.starts(with: Data(#"{\rtf"#.utf8)) {
+            // Rich text is the words wrapped in formatting codes. Read as plain
+            // text, the codes would be marked as if the student wrote them.
+            string = try? NSAttributedString(
+                data: data,
+                options: [.documentType: NSAttributedString.DocumentType.rtf],
+                documentAttributes: nil
+            ).string
+        } else {
+            string = String(data: data, encoding: .utf8)
+                ?? String(data: data, encoding: .isoLatin1)
+        }
+        guard let string else { throw Failure.unreadable }
 
         let cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { throw Failure.empty }

@@ -465,7 +465,7 @@ enum StudyTool: String, CaseIterable, Identifiable, Sendable {
         case .proteinDataBank: ("Protein Data Bank", "rcsb.org", .science, "3D structures of proteins", [.sourceResearch, .diagramming], [.biology], .light)
         case .nasaEarthdata: ("NASA Earthdata", "earthdata.nasa.gov", .science, "Satellite and climate data", [.dataAnalysis], [.earthScience], .light)
         case .stellariumWeb: ("Stellarium Web", "stellarium-web.org", .science, "The sky from anywhere, any date", [.simulation], [.earthScience], .light)
-        case .physicsClassroom: ("Physics Classroom", "physicsclassroom.com", .science, "Mechanics explained slowly", [.workedExamples, .reading], [.physics], .light)
+        case .physicsClassroom: ("Physics Classroom", "www.physicsclassroom.com", .science, "Mechanics explained slowly", [.workedExamples, .reading], [.physics], .light)
         case .hyperphysics: ("HyperPhysics", "hyperphysics.gsu.edu", .science, "Physics as a concept map", [.reading, .workedExamples], [.physics], .light)
         case .anatomyAtlas: ("Anatomy Atlas", "innerbody.com", .science, "Human anatomy, layer by layer", [.diagramming, .reading], [.biology], .light)
         case .geneticsHomeRef: ("Genetics Home Ref", "medlineplus.gov", .science, "Genetics for non-specialists", [.reading], [.biology], .light)

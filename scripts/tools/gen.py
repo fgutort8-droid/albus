@@ -100,7 +100,7 @@ T = [
  ("Protein Data Bank","rcsb.org","science","3D structures of proteins"),
  ("NASA Earthdata","earthdata.nasa.gov","science","Satellite and climate data"),
  ("Stellarium Web","stellarium-web.org","science","The sky from anywhere, any date"),
- ("Physics Classroom","physicsclassroom.com","science","Mechanics explained slowly"),
+ ("Physics Classroom","www.physicsclassroom.com","science","Mechanics explained slowly"),
  ("HyperPhysics","hyperphysics.gsu.edu","science","Physics as a concept map"),
  ("Anatomy Atlas","innerbody.com","science","Human anatomy, layer by layer"),
  ("Genetics Home Ref","medlineplus.gov","science","Genetics for non-specialists"),

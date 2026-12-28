@@ -26,7 +26,7 @@ struct LocalDataLifecycleTests {
     }
 
     @Test("confirmed account cleanup includes its quarantined store copies")
-    func quarantineCleanup() throws {
+    func quarantineCleanup() async throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("albus-recovery-test-\(UUID())")
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -41,9 +41,37 @@ struct LocalDataLifecycleTests {
         let unrelated = dir.appendingPathComponent("unrelated.store.corrupt-2026-09-25T10-00-00Z")
         try Data("Unrelated fixture".utf8).write(to: unrelated)
         let defaults = UserDefaults(suiteName: "albus.recovery.test.\(UUID())")!
+        // What the system's cache file can hold: the answer to a request.
+        let answer = "Synthetic private data \(UUID().uuidString)"
+        let request = URLRequest(url: URL(string: "https://unit.invalid/answer")!)
+        URLCache.shared.storeCachedResponse(
+            CachedURLResponse(response: HTTPURLResponse(url: request.url!, statusCode: 200,
+                                                        httpVersion: "HTTP/1.1", headerFields: nil)!,
+                              data: Data(answer.utf8)),
+            for: request)
+        #expect(try await cachesFolder(comesToHold: answer, true),
+                "nothing was stored, so nothing can be shown to go")
         try AccountLocalData.erase(context: context, preferences: Preferences(defaults: defaults), defaults: defaults)
         #expect(copies.allSatisfy { !fm.fileExists(atPath: $0.path) })
         #expect(fm.fileExists(atPath: unrelated.path))
+        #expect(try await cachesFolder(comesToHold: answer, false))
+    }
+
+    /// Waits for the app's caches folder to hold `text`, or to stop holding it.
+    /// The files are read rather than the cache asked: the system stores and
+    /// clears a moment later, and asking can put back what is being cleared.
+    private func cachesFolder(comesToHold text: String, _ expected: Bool) async throws -> Bool {
+        for _ in 0..<100 {
+            if cachesFolderHolds(text) == expected { return true }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
+    private func cachesFolderHolds(_ text: String) -> Bool {
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL]
+        return (files ?? []).contains { (try? Data(contentsOf: $0))?.range(of: Data(text.utf8)) != nil }
     }
 
     @Test("offline receipt retries without dropping a concurrently recorded deletion")
