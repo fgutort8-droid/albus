@@ -134,3 +134,24 @@ app's words.
 
 How the app should describe a rubric over the plan's number is an open owner
 decision; today it says "Couldn't sync this rubric. It's saved on your phone."
+
+## 27 December 2026: what is sent, and for how long it stays
+
+Every sentence of the policy was read against the code before the first App
+Store submission. These are the ones that changed.
+
+| Claim | Evidence and correction |
+| --- | --- |
+| The email address is used only to find an account | **Completed.** Supabase also matches a sign-in to an account by its confirmed address, and it is how we would reach a student about their data. |
+| A marking sends the work's title | **Completed.** Work that isn't one of the student's tasks is sent under its file's name (`GraderScreen.workTitle`). The app's permission screen says so too. |
+| RevenueCat only checks purchases | **Completed.** `RootView` identifies every signed-in account at launch (`PurchaseService.identify`). RevenueCat 5.91.0 sends the identifier for vendor, device model, iOS version, up to three languages, app version and App Store country with each request (`HTTPClient.defaultHeaders`), and its customer page shows a last-seen country worked out from the IP address. |
+| Providers "may" keep network information | **Completed.** Supabase's request logs can hold the IP address and the place it points to, and its sign-in log the email address: 1 day on its Free plan, 7 on Pro. |
+| A usage count carries nothing but versions, device and session | **Completed** from `AnalyticsFilter`: also the time, whether it is a TestFlight build, the library's version, and the random code for the phone. |
+| With counting off, nothing is sent | **Reworded.** Nothing more is counted; a count already queued can still go. Signing out no longer sends anything (`PostHogSink.reset`). |
+| Rate-limit counters last about two hours | **Corrected.** `prune_security_data` runs once a day and removes those over two hours old, so one can last just under 26 hours. |
+| Security records hold no codes | **Completed.** `security_events` has the two keyed codes, for its 180 days. |
+| Nothing of the account is left in the abuse tables | **Completed.** `identity_links.user_id` keeps the random identifier for up to 90 days. |
+| Deleting the app removes everything on the phone | **Corrected.** iOS keeps Keychain items, so the sign-in can survive. |
+| Albus asks for nothing beyond Sign in with Apple | **Corrected.** Onboarding asks when the student can study and, optionally, a name. |
+| Rights | **Added:** taking back the AI permission, and a copy to take elsewhere. |
+| Children | **Added:** that plans and marking are written by AI, which law applies, and that an account of someone under 13 is deleted when we learn of it. |

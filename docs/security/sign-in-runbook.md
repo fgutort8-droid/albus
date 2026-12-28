@@ -7,8 +7,9 @@ Albus project in the Supabase dashboard, and keep these settings in step with
 1. Open **Authentication → Sign In / Providers → Apple**. Switch **Enable Sign
    in with Apple** on. Set **Client IDs** to `com.felipegutierrez.albus` and
    save. The app uses native Apple sign-in, so it needs no OAuth secret here.
-   Leave manual identity linking enabled so an old anonymous account can add
-   Apple without losing its account or work.
+   Switch **Allow manual linking** off, on the same page. An old anonymous
+   account can still add Apple without losing its account or work, because the
+   app does that through the ordinary sign-in endpoint.
 2. Open **Authentication → Sign In / Providers → Email**. Switch **Enable email
    provider** off and save. This closes password sign-up and email codes for
    new and existing accounts. Keep the global **Allow new users to sign up**
@@ -40,8 +41,7 @@ Albus project in the Supabase dashboard, and keep these settings in step with
 
 The local verification script checks password signup, email OTP for new and
 existing users, forged Apple token rejection, and anonymous compatibility. CI
-runs it on pull requests that change the database, its tests or
-`supabase/config.toml`. To run it yourself, start the local stack
+runs it on every pull request. To run it yourself, start the local stack
 (`supabase start`), then from the repository:
 
 ```bash

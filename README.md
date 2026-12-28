@@ -42,12 +42,11 @@ scripts/            local CI, adversarial concurrency tests, deploy
 
 ## Getting set up
 
-```bash
-cp .env.example .env      # then fill in from the Supabase dashboard
-```
-
-`.env` is gitignored. **No real credential belongs in a tracked file** — CI
-fails any pull request that adds one.
+Nothing is needed to build the app or run the tests. `.env.example` lists the
+server's settings; copy it to `.env` only to run the functions on a local
+stack. `.env` is gitignored and never goes to the live server. **No real
+credential belongs in a tracked file** — CI fails any pull request that adds
+one.
 
 ### Running the app
 

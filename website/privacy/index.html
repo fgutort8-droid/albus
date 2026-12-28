@@ -12,7 +12,7 @@
   <header><a class="brand" href="/">Albus</a></header>
 
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated 7 December 2026</p>
+  <p class="updated">Last updated 27 December 2026</p>
 
   <p>Albus is an iPhone app that plans study time. This page explains what information it
      handles, why, who helps us run it, and the choices you have.</p>
@@ -20,7 +20,7 @@
   <div class="summary">
     <h2>The short version</h2>
     <ul>
-      <li>You sign in with Apple. We keep the email address Apple shares with us, which can be a private relay address, only to find your account if you write to us. A display name is optional.</li>
+      <li>You sign in with Apple. We keep the email address Apple shares with us, which can be a private relay address, to recognise your account and to find it if you write to us. A display name is optional.</li>
       <li>Albus stores your assignments, plans, saved rubrics and marking results to provide the app's features.</li>
       <li>When you ask for an AI plan or for marking, the text that request needs is sent to Anthropic,
           which runs the AI. Anthropic does not use API content for model training by default under its commercial terms.</li>
@@ -45,8 +45,8 @@
      you. We never see your Apple ID or its password, and we don't ask Apple for your name.
      When you sign in, we also keep, encrypted, a token Apple issues for your account, used only to stop
      your Sign in with Apple for Albus when you delete your account. It is deleted with your account.</p>
-  <p>We use your email address only to find your account if you write to us. We don't send you email,
-     newsletters or marketing.
+  <p>We use your email address to recognise your account when you sign in, to find it if you write to us, and
+     to tell you if something goes wrong with your data. We don't send newsletters or marketing.
      <em>Why: to provide the app you asked for, and to let you sign back in.</em></p>
 
   <h3>What you put into Albus</h3>
@@ -73,8 +73,8 @@
         nothing is sent to Anthropic. If the AI is asked but its answer can't be used, Albus keeps the
         plan your phone made.</li>
     <li>For marking, Albus first turns your file or photo into text <strong>on your phone</strong>.
-        The extracted text, its title and the kind of task it is (an essay, say), and the rubric you chose,
-        with its total marks, are sent to Anthropic.
+        The extracted text, its title (or the file's name, if the work isn't one of your tasks), the kind of
+        task it is (an essay, say), and the rubric you chose, with its total marks, are sent to Anthropic.
         If you ticked only some of the rubric's criteria, Albus also sends which ones, and only those are marked.
         The file or photo itself never leaves your phone.
         Test versions of the app before 6 December 2026 also asked how you wanted the result shown, and sent
@@ -91,6 +91,11 @@
   <p><em>Why: to provide the feature you asked for.</em></p>
 
   <h3>Subscriptions</h3>
+  <p>Albus uses RevenueCat to run its subscriptions. Whenever you open Albus signed in, even if you never
+     subscribe, it gives RevenueCat your account's random identifier, so that a plan you buy reaches your
+     account. RevenueCat also receives the identifier Apple gives to apps from the same developer, the model
+     of your phone, its version of iOS and its languages, the version of Albus and the country of your App
+     Store, and works out which country you are in from your internet address.</p>
   <p>If you subscribe, Apple takes the payment. RevenueCat checks the purchase with Apple and tells our
      server which plan your account has. We store the subscription's identifiers, product, dates and
      status, and an estimate of what we received after tax and Apple's commission, which we use to set
@@ -105,8 +110,11 @@
   <p>To stop people creating many accounts to get around the free limits, Albus sends an identifier that
      Apple gives to apps from the same developer (not an advertising identifier). Our server also sees
      your IP address when the app connects. In our abuse-detection tables, the IP address is shortened to its
-     network part, and both values are replaced with a keyed one-way code. These tables do not store the raw identifier or IP address. Our hosting and authentication providers may separately keep network information in operational and security logs. We also keep short security records, such as which feature was
+     network part, and both values are replaced with a keyed one-way code. These tables do not store the raw identifier or IP address. We also keep short security records, such as which feature was
      used and an error code, never anything you wrote.
+     Supabase, which runs our server, separately keeps request and sign-in logs for up to a week, to keep Albus
+     safe and to fix problems. They can include your IP address, the rough place it points to, such as a city,
+     your email address and your account's random identifier. Albus never asks for your phone's location.
      If you delete your account, we keep a keyed one-way code made from the identifier Sign in with Apple
      gives Albus, linked to the records of your AI requests from the 30 days before (which hold no content).
      If you sign in again with the same Apple ID, those requests still count towards your limits, so deleting
@@ -117,11 +125,13 @@
      the app was opened; onboarding finished; a task was added, of which kind (an essay, a lab report and so on) and whether the AI was allowed;
      a plan was made, by the AI or on the phone; the plans screen was opened; a purchase was started or completed, for which plan;
      a marking finished, whether it worked and whether it used a rubric; a focus timer ended and whether the step was ticked off.
-     Each count also carries the version of Albus and of iOS, the kind of device and a random code for that session, and nothing else. It does not carry your name, email address,
+     Each count also carries the time, the version of Albus and of iOS, whether it is a test version, the kind of device,
+     the version of PostHog's software, and random codes for the phone and that session. It does not carry your name, email address,
      account, anything you wrote or uploaded, your device's name, your language or location, or your advertising identifier.
      Counting starts once you have signed in and the sign-in screen has told you about it. Our PostHog project is set to discard IP addresses and not to work out a location from them. When counting starts, Albus also downloads PostHog's own settings from its EU servers; that request holds no counts and nothing about you, but like any connection it shows your IP address to PostHog for that moment.
      The counts are not tied to your account. They use a random code kept on your phone, which is replaced when you sign out or delete your account,
-     and no profile of you is built. Counting is on until you switch it off in Settings, under Analytics; with it off, nothing is sent.
+     and no profile of you is built. Counting is on until you switch it off in Settings, under Analytics. After that nothing more is counted, though a
+     count made just before may still be sent.
      <em>Why: our legitimate interest in improving Albus.</em></p>
 
   <h3>Reminders</h3>
@@ -136,15 +146,15 @@
 
   <h2>3. What we don't do</h2>
   <p>We don't show ads. We don't sell or share personal data for advertising. We don't use advertising
-     or marketing trackers, we don't track you across other apps or websites, and the only analytics are the anonymous usage counts described above. RevenueCat processes subscription activity as described above.</p>
+     or marketing trackers, we don't track you across other apps or websites, and the only analytics are the anonymous usage counts described above and the subscription totals RevenueCat works out for us.</p>
 
   <h2>4. Who helps us run Albus</h2>
   <table>
     <tr><th>Provider</th><th>What it does</th></tr>
-    <tr><td>Supabase</td><td>Accounts, database and server functions. Our primary database is hosted in the EU (Ireland).</td></tr>
+    <tr><td>Supabase</td><td>Accounts, database, server functions and their short-lived logs. Our primary database is hosted in the EU (Ireland).</td></tr>
     <tr><td>Anthropic</td><td>Runs the AI models behind plans and marking, on the text described above.
         Under its commercial terms, API content is not used for training by default. Provider retention is governed by its <a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">commercial data-retention policy</a>; deleting your Albus account does not immediately erase provider logs.</td></tr>
-    <tr><td>RevenueCat</td><td>Confirms and tracks subscription purchases.</td></tr>
+    <tr><td>RevenueCat</td><td>Runs subscriptions, with your account's random identifier and the phone details described above.</td></tr>
     <tr><td>PostHog</td><td>Receives the anonymous usage counts described above. We use its EU Cloud, so the counts are stored in the EU.</td></tr>
     <tr><td>Apple</td><td>The App Store, payments, subscriptions and Sign in with Apple, under Apple's own privacy policy.</td></tr>
     <tr><td>Netlify</td><td>Hosts this website.</td></tr>
@@ -159,8 +169,9 @@
     <li>Your account, its email address, and what you put into Albus: until you delete your account.</li>
     <li>Records of AI requests that failed or were abandoned: 30 days. Records of completed requests,
         which contain no content, are kept for cost accounting.</li>
-    <li>Rate-limit counters: about two hours.</li>
-    <li>The one-way codes made from device identifiers and IP addresses: removed by scheduled cleanup after 90 days without another observation. Security records: 180 days.</li>
+    <li>Rate-limit counters: a little over a day at most.</li>
+    <li>The one-way codes made from device identifiers and IP addresses: removed by scheduled cleanup after 90 days without another observation. Security records, which can include copies of those codes: 180 days.</li>
+    <li>Supabase's request and sign-in logs, and any backups it makes of our database: up to a week, so something you delete can stay in them that long.</li>
     <li>The one-way code made from your Apple sign-in after you delete your account: each link to an AI request
         is removed by a daily cleanup once that request is 30 days old, so none is kept for more than about
         30 days after you delete.</li>
@@ -182,14 +193,17 @@
         point, your account is still deleted, and you can stop it yourself in your iPhone's Settings, under
         your name, in Sign in with Apple. The payment and security records
         described above, and the one-way code from your Apple sign-in, are kept under their retention rules. They hold no name, email address or study
-        content, but subscription records and queued payment events still carry the random identifier your
-        account had, and so does RevenueCat's record of your purchases. Deleting your account does not cancel
+        content, but subscription records, queued payment events and, for up to 90 days, the one-way codes made
+        from your device and network still carry the random identifier your account had, and so does
+        RevenueCat's record of your account. Deleting your account does not cancel
         a subscription; cancel it first in your iPhone's Settings → your name → Subscriptions.</li>
-    <li><strong>Switch off usage counts</strong> in Settings, under Analytics. Nothing is sent after that.</li>
+    <li><strong>Take back your permission for AI</strong> in Settings, under AI. It doesn't change what was already sent.</li>
+    <li><strong>Switch off usage counts</strong> in Settings, under Analytics. Nothing more is counted after that.</li>
     <li><strong>Sign out</strong> in Settings → Account. Your account stays, and so do the tasks on that phone.</li>
-    <li><strong>Remove Albus from your phone</strong> by deleting the app, which removes the copy stored there.
-        Your account stays until you delete it.</li>
-    <li>You can ask us for a copy of your data, to correct it, to delete it, to restrict how we use it,
+    <li><strong>Remove Albus from your phone</strong> by deleting the app, which removes the tasks and plans stored
+        there. Your sign-in can stay in your iPhone's secure storage, so installing Albus again may open the same
+        account; sign out first if you don't want that. Your account stays until you delete it.</li>
+    <li>You can ask us for a copy of your data, also as a file you can take to another service, to correct it, to delete it, to restrict how we use it,
         or object to how we use it, by writing to <a href="mailto:fgutort8@gmail.com">fgutort8@gmail.com</a>.</li>
     <li>If you think we have handled your data wrongly, you can complain to the data protection
         authority where you live. In Spain, that is the
@@ -197,9 +211,14 @@
   </ul>
 
   <h2>7. Children</h2>
-  <p>Albus is made for students, including teenagers. It asks for nothing beyond what Sign in with Apple
-     shares, shows no ads and does no tracking; it only counts which features get used, without your name. You must be 13 or older to use it. If you are under 16, a parent or guardian must
-     read this policy and agree to the <a href="/terms/">terms of service</a> for you.</p>
+  <p>Albus is made for students, including teenagers. Besides what Sign in with Apple shares, it asks only for
+     what it needs to plan: when you can study, your tasks and, if you like, a name. It shows no ads and does no
+     tracking; it only counts which features get used, without your name. You must be 13 or older to use it. If you
+     are under 16, a parent or guardian must read this policy and agree to the
+     <a href="/terms/">terms of service</a> for you.</p>
+  <p>Plans and marking are written by AI, not by a person. Albus follows the EU's data protection law (GDPR). It is
+     not for children under 13, the age set by the United States' children's privacy law (COPPA). If we learn that
+     someone younger has an account, we delete it.</p>
 
   <h2>8. Changes</h2>
   <p>If this policy changes, the new version will be posted here with a new date. If a change matters,

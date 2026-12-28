@@ -8,6 +8,13 @@
 # could not generate the project.
 !ios/App/Config.example.xcconfig
 Secrets.plist
+# Apple keys and certificates, and copies of the database.
+*.p8
+*.p12
+*.pem
+*.cer
+*.mobileprovision
+*.dump
 supabase/.temp/
 supabase/.branches/
 
