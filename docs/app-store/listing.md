@@ -13,10 +13,11 @@ removal of other companies' logos from the study tools (26 December): each tool
 is now its name and one line about it. The description and the review notes
 never mentioned the logos, so their text is the same. Build 1.0 (9) changes the
 wording of the AI permission, asks for a PDF or the text when a student picks a
-rich-text file, and mends one tool's address; the review notes gained a fuller last
-sentence about deleting the account (27 December), and nothing a reviewer is asked
-to do changed. If anything else is in the submitted build, re-check the review
-notes against it.
+rich-text file, keeps an older text from being marked in place of a new file that
+is still being read or couldn't be, and mends one tool's address; the review notes
+gained a fuller last sentence about deleting the account (27 December), and nothing
+a reviewer is asked to do changed. If anything else is in the submitted build,
+re-check the review notes against it.
 
 Text in a code block is ready to paste into App Store Connect. Lengths were
 counted, not estimated.

@@ -116,10 +116,14 @@ struct ErrorStatesTests {
         #expect(unreachable.errorMessage == "This phone still holds some of your account.")
     }
 
-    @Test("an empty file is not told it is blurred")
-    func emptyFileAdvice() {
+    @Test("an empty file is not told it is blurred, nor a photo to become a PDF")
+    func fileAndPhotoAdvice() {
         #expect(WorkExtractor.Failure.empty.message(fromPhoto: false).contains("file"))
         #expect(WorkExtractor.Failure.empty.message(fromPhoto: true).contains("blurred"))
+        #expect(WorkExtractor.Failure.unreadable.headline(fromPhoto: true).contains("photo"))
+        #expect(!WorkExtractor.Failure.unreadable.message(fromPhoto: true).contains("PDF"))
+        #expect(WorkExtractor.Failure.unreadable.headline(fromPhoto: false).contains("file"))
+        #expect(WorkExtractor.Failure.unreadable.message(fromPhoto: false).contains("PDF"))
     }
 
     /// `weekFit` is nil after a failed re-flow, which empties "Needs time"
