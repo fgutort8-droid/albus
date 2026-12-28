@@ -71,11 +71,13 @@ them.
 Wherever that script stopped, it can be run again: it makes the database change
 once, and sends and checks both functions every time. Since 14 December 2026
 Supabase [keeps a version](https://supabase.com/changelog/edge-functions-skip-unchanged-deploys)
-when the same files are sent again. A version that was built wrongly from the
-right files is therefore not replaced by another run, which stops at it again.
-Name one function per `supabase functions deploy`: when 2.x sends several
-together, a later return to older code [can be skipped](https://github.com/supabase/cli/issues/8232)
-without a word.
+when the same files are sent again, also one that it built wrongly from them. So
+when a new version doesn't answer or holds other packages, the script sends the
+function twice more, with a comment added and then as it is on `main`. Both times
+the files have changed, so both are built anew. It does so once per run, and
+stops if that didn't help. Name one function per `supabase functions deploy`:
+when 2.x sends several together, a later return to older code
+[can be skipped](https://github.com/supabase/cli/issues/8232) without a word.
 
 ## Accounts
 

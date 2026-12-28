@@ -85,13 +85,13 @@ PY
       exit 0
     fi
     # Passed on to the function's newest version. A "stuck" one never gets there,
-    # and a "late" one not the first two times: the version before it answers.
+    # and a "late" one not the first two times: the last one before it answers.
     number=$(newest "$name"); read -r kind _ <<<"$(version "$name" "$number")"
     if [ "$kind" = late ]; then
       echo >> "$ALBUS_TEST_STATE/asked-$name"
       if [ "$(wc -l < "$ALBUS_TEST_STATE/asked-$name")" -gt 2 ]; then kind=new; else kind=stuck; fi
     fi
-    if [ "$kind" = stuck ]; then number=$((number - 1)); read -r kind _ <<<"$(version "$name" "$number")"; fi
+    while [ "$kind" = stuck ]; do number=$((number - 1)); read -r kind _ <<<"$(version "$name" "$number")"; done
     fault() { # status, reason: what Supabase says for a function that can't run
       printf 'HTTP/2 %s \r\n' "$1" > "$head"; printf '{"code":"%s","message":"please check logs"}' "$2" > "$out"; printf '%s' "$1"
     }
@@ -192,20 +192,28 @@ PY
   'functions deploy')
     [[ " $* " == *" --use-api "* ]] || { echo 'deploy must bundle on the server' >&2; exit 91; }
     [[ " $* " != *" --no-verify-jwt "* ]] || { echo 'both functions keep their sign-in check' >&2; exit 90; }
-    [ "${ALBUS_TEST_DEPLOY_FAILS:-}" != "$3" ] || exit 1
+    # A fault can be in every deploy of a function, or in the one with a number.
+    this="$3 $(grep -c "^supabase functions deploy $3 " "$ALBUS_TEST_LOG")"
+    case "${ALBUS_TEST_DEPLOY_FAILS:-}" in "$3"|"$this") exit 1 ;; esac
+    # What goes live is the code on main, or that with a comment at its end.
+    mine=supabase/functions/$3/index.ts; main=$ALBUS_TEST_SOURCE/$mine
+    cmp -s "$mine" "$main" || { sed '$d' "$mine" | cmp -s - "$main" && [[ "$(tail -1 "$mine")" == '// '* ]]; } \
+      || { echo 'this is not the code on main' >&2; exit 87; }
     # As CLI 2.122 does: one line on stderr for each file the settings name.
     sent=
     for file in deno.json deno.lock "$3/index.ts"; do
       if [ "${ALBUS_TEST_NOT_SENT:-}" = "$3 $file" ]; then echo "WARN: failed to read file: supabase/functions/$file" >&2
-      else echo "Uploading asset ($3): supabase/functions/$file" >&2; sent="$sent+$file"; fi
+      else echo "Uploading asset ($3): supabase/functions/$file" >&2; sent="$sent+$(cksum < "supabase/functions/$file" | cut -d' ' -f1)"; fi
     done
     # The tool has been seen to end well without having deployed anything.
-    [ "${ALBUS_TEST_DEPLOY_LOST:-}" != "$3" ] || exit 0
+    case "${ALBUS_TEST_DEPLOY_LOST:-}" in "$3"|"$this") exit 0 ;; esac
     runs=${ALBUS_TEST_RUNS:-new}; [ "${ALBUS_TEST_RUNS_IN:-$3}" = "$3" ] || runs=new
     built=${ALBUS_TEST_BUILT:-locked}; [ "${ALBUS_TEST_BUILT_IN:-$3}" = "$3" ] || built=locked
     # Since 14 Dec 2026 Supabase keeps the version it has when the same files are
     # sent again, whatever that version is like.
     versions="$ALBUS_TEST_STATE/deployed-$3"
+    # Only the first few builds can be wrong.
+    [ "$(cat "$versions" 2>/dev/null | wc -l)" -lt "${ALBUS_TEST_WRONG_BUILDS:-99}" ] || { runs=new; built=locked; }
     [ "$(tail -1 "$versions" 2>/dev/null | cut -d' ' -f3)" = "$sent" ] \
       || { echo "$runs $built $sent" >> "$versions"; rm -f "$ALBUS_TEST_STATE/asked-$3"; } ;;
   *) echo 'Unexpected CLI command' >&2; exit 99 ;;
@@ -306,7 +314,17 @@ steps() {
     "$ALBUS_TEST_LOG" | paste -sd, -
 }
 shown() { grep -q -- "$1" "$OUTPUT"; }
-expect_pass() { [ "$STATUS" -eq 0 ] || fail "$1"; shown "$2" || fail "$1 (no '$2')"; }
+# Whether a function's newest version was built from main's files, all of them.
+from_main() {
+  local file sent=
+  for file in deno.json deno.lock "$1/index.ts"; do sent="$sent+$(cksum < "$FIXTURE/supabase/functions/$file" | cut -d' ' -f1)"; done
+  [ "$(tail -1 "$ALBUS_TEST_STATE/deployed-$1" | cut -d' ' -f3)" = "$sent" ]
+}
+expect_pass() {
+  [ "$STATUS" -eq 0 ] || fail "$1"
+  shown "$2" || fail "$1 (no '$2')"
+  [ "$2" != "$DONE" ] || { from_main breakdown && from_main grade; } || fail "$1: what is live was not built from main"
+}
 expect_stop() {
   [ "$STATUS" -ne 0 ] || fail "$1 did not stop"
   shown "$2" || fail "$1 stopped for the wrong reason (wanted '$2')"
@@ -325,8 +343,13 @@ DONE='DONE: the database change is in place, and plans and marking run the code 
 NO_VERSION='405 from code that names no version, like that before this release'
 # The reads before any change, and what is done with one function after another.
 FIRST='list,check,functions,runs breakdown,packages breakdown,functions,runs grade,packages grade'
+checks() { echo "functions,probe $1,runs $1,packages $1"; }
 EACH=
-for name in breakdown grade; do EACH="$EACH,deploy $name,functions,probe $name,runs $name,packages $name"; done
+for name in breakdown grade; do EACH="$EACH,deploy $name,$(checks $name)"; done
+# The same, with one function that is built again because of its packages.
+built_again() { # function
+  sed "s/,deploy $1,$(checks "$1")/&,deploy $1,deploy $1,$(checks "$1")/" <<<"$EACH"
+}
 
 part_whole() {
   run 1
@@ -560,67 +583,91 @@ part_answers() {
         stuck) said=$NO_VERSION ;;
       esac
       ALBUS_TEST_RUNS=$kind ALBUS_TEST_RUNS_IN=$name run 0
-      expect_stop "the new $name not answering ($kind)" "version 13 of $name does not answer: asked for its own 405, the last answer was $said;"
-      grade_waits "$name" "the new $name not answering ($kind)"
+      shown "^Not right yet: version 13 of $name does not answer: asked for its own 405, the last answer was $said\. Supabase builds it again now" \
+        || fail "the new $name not answering ($kind) was not built again"
+      expect_stop "$name not answering, built twice ($kind)" \
+        "STOPPED: version 15 of $name does not answer: asked for its own 405, the last answer was $said, also after it was built again;"
+      grade_waits "$name" "$name not answering, built twice ($kind)"
     done
-    # Still so in the next run, for which Supabase keeps the version; then not.
-    again 0
-    expect_stop "the new $name still not answering" "version 13 of $name does not answer: asked for its own 405, the last answer was $NO_VERSION;"
-    grade_waits "$name" "the new $name still not answering"
+    # Still so in the next run; then not, though nothing new was built.
+    ALBUS_TEST_RUNS=stuck ALBUS_TEST_RUNS_IN=$name again 0
+    expect_stop "$name still not answering" "STOPPED: version 17 of $name does not answer"
+    grade_waits "$name" "$name still not answering"
     heal "$name"
     again 0
-    expect_pass "a run once version 13 of $name answers" "$DONE"
-    database_once "a run once version 13 of $name answers"
+    expect_pass "a run once version 17 of $name answers" "$DONE"
+    database_once "a run once version 17 of $name answers"
+    shown "^$name: version 17 answers\.$" || fail "$name was built again without need"
+    # It may be only the first build that doesn't answer.
+    for kind in broken stuck; do
+      ALBUS_TEST_RUNS=$kind ALBUS_TEST_RUNS_IN=$name ALBUS_TEST_WRONG_BUILDS=1 run 0
+      expect_pass "$name answering once it is built again ($kind)" "$DONE"
+      shown "^$name: version 15 answers\.$" || fail "$name was not built again ($kind)"
+    done
     # The version before it can be this same release: deployed without the lock
     # file, and then with it.
     ALBUS_TEST_NOT_SENT="$name deno.lock" run 0
     expect_stop "$name deployed without the lock file" "$name was deployed without deno.lock"
     ALBUS_TEST_RUNS=stuck ALBUS_TEST_RUNS_IN=$name again 0
-    expect_stop "an earlier $name of this release answering" "version 14 of $name does not answer: asked for its own 405, the last answer was 405 from version 13;"
+    expect_stop "an earlier $name of this release answering" "version 16 of $name does not answer: asked for its own 405, the last answer was 405 from version 13, also"
     grade_waits "$name" "an earlier $name of this release answering"
     ALBUS_TEST_DEPLOY_LOST=$name run 0
-    expect_stop "$name not deployed, though the tool ended well" "version 12 of $name does not answer: asked for its own 405, the last answer was $NO_VERSION;"
-    grade_waits "$name" "$name not deployed, though the tool ended well"
+    expect_stop "$name never deployed, though the tool ended well" "version 12 of $name does not answer: asked for its own 405, the last answer was $NO_VERSION, also"
+    grade_waits "$name" "$name never deployed, though the tool ended well"
+    ALBUS_TEST_DEPLOY_LOST="$name 1" run 0
+    expect_pass "$name not deployed the first time, though the tool ended well" "$DONE"
   done
   ALBUS_TEST_RUNS=late run 0
   expect_pass 'a new version that takes a moment to answer' "$DONE"
   [ "$(steps | grep -o 'runs breakdown' | wc -l | tr -d ' ')" = 4 ] || fail 'it did not wait for the new version'
-  echo 'PASS: the version just deployed has to answer before the next function is touched, and gets a moment to do so'
+  ! shown '^Not right yet' || fail 'it did not wait before building again'
+  echo 'PASS: the version just deployed has to answer before the next function is touched; it gets a moment, and then one new build'
 }
 
 part_packages() {
   for name in breakdown grade; do
+    # The first build has another package version in it, the next ones have not.
+    ALBUS_TEST_BUILT=one-off ALBUS_TEST_BUILT_IN=$name ALBUS_TEST_WRONG_BUILDS=1 run 0
+    expect_pass "$name built right the second time" "$DONE"
+    shown "^Not right yet: version 13 of $name answers, but the package versions inside it are not confirmed\. Supabase builds it again now" \
+      || fail "it did not say why $name is built again"
+    shown "^$name: version 15 answers\.$" || fail "$name was not built again"
+    [ "$(steps)" = "$FIRST,push,list,check$(built_again "$name")" ] || fail "$name built right the second time: $(steps)"
+    # Wrong every time, it stops there. Another run replaces that version, even
+    # though the files from main are the ones it was built from.
     ALBUS_TEST_BUILT=one-off ALBUS_TEST_BUILT_IN=$name run 0
-    # The same files give no new version, so the next run has to stop there too.
-    for time in 'first run' 'next run'; do
-      expect_stop "$name built with another package version ($time)" "$name holds package versions that are not in the lock file: standardwebhooks@1.4.2"
-      shown "$name passed the checks before this one, but the package versions inside it are not confirmed" || fail 'the refusal did not say what is not confirmed'
-      grade_waits "$name" "$name built with another package version ($time)"
+    expect_stop "$name built with another package version, twice" \
+      "STOPPED: version 15 of $name answers, but the package versions inside it are not confirmed, also after it was built again;"
+    shown "$name holds package versions that are not in the lock file: standardwebhooks@1.4.2" || fail 'it did not name the package'
+    from_main "$name" || fail "$name was left as it was built with a comment added"
+    grade_waits "$name" "$name built with another package version, twice"
+    again 0
+    expect_pass "a run after $name was built with another package version" "$DONE"
+    database_once "a run after $name was built with another package version"
+    shown "^$name: version 17 answers\.$" || fail "the wrong $name was not replaced"
+    [ "$(steps)" = "$FIRST,check$(built_again "$name")" ] || fail "a run after $name was built with another package version: $(steps)"
+    # Building it again can break off. The wrong version is then still there, or
+    # the one with a comment added is. The next run replaces either.
+    for deploy in 2 3; do
+      ALBUS_TEST_BUILT=one-off ALBUS_TEST_BUILT_IN=$name ALBUS_TEST_WRONG_BUILDS=1 ALBUS_TEST_DEPLOY_FAILS="$name $deploy" run 0
+      expect_stop "$name breaking off in deploy $deploy" "$name did not deploy"
+      [ "$deploy" = 2 ] || ! from_main "$name" || fail 'the case did not break off where it should'
+      grade_waits "$name" "$name breaking off in deploy $deploy"
       again 0
+      expect_pass "a run after $name broke off in deploy $deploy" "$DONE"
     done
   done
-  # Without the lock file it gets the newest versions of the day. Once the file
-  # is sent too, the files differ, and that version is replaced.
-  ALBUS_TEST_NOT_SENT='breakdown deno.lock' ALBUS_TEST_BUILT=newest ALBUS_TEST_BUILT_IN=breakdown run 0
-  expect_stop 'breakdown built without the lock file' 'breakdown was deployed without deno.lock'
-  again 0
-  expect_pass 'a run that sends the lock file after all' "$DONE"
-  shown '^breakdown: asked for its own 405, it answers 405 from version 13\.$' && shown '^breakdown: version 14 answers\.$' \
-    || fail 'the version built without the lock file was not replaced'
   for kind in refused empty cut crash partial torn; do
     ALBUS_TEST_BUILT=$kind run 0
-    expect_stop "a deployed function whose packages cannot be read ($kind)" 'breakdown passed the checks before this one, but the package versions inside it are not confirmed'
+    expect_stop "a deployed function whose packages cannot be read ($kind)" \
+      'STOPPED: version 15 of breakdown answers, but the package versions inside it are not confirmed, also after it was built again;'
     grade_waits breakdown "a deployed function whose packages cannot be read ($kind)"
   done
-  # A download can fail once and work the next time.
-  heal breakdown
-  again 0
-  expect_pass 'a run after the packages could not be read' "$DONE"
   for kind in compressed marked; do
     ALBUS_TEST_BUILT=$kind run 0
     expect_pass "a function Supabase returns $kind" "$DONE"
   done
-  echo 'PASS: grade waits for the packages in breakdown, and it is only done once both are read back whole and match the lock file'
+  echo 'PASS: both functions have to hold the packages in the lock file, all of them; one that does not is built again, in the next run too'
 }
 
 # Side by side, each part with its own project, calls and output.

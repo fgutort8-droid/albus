@@ -23,15 +23,16 @@
 # of it is in place. Then it updates one function at a time: grade is not touched
 # until breakdown has its sign-in check on, refuses a request with no sign-in,
 # answers from the version just deployed, and holds the package versions in the
-# lock file. Then grade has to pass the same checks.
+# lock file. If its version doesn't answer or holds other packages, Supabase
+# builds it again, once. Then grade has to pass the same checks.
 #
 # It asks for the albus-setup access token (typing is hidden) instead of using
 # the login saved on this Mac, which belongs to the OLD project, and refuses the
 # old project. It needs Supabase CLI 2.117 or a later 2.x, and deno.
 #
 # Safe to run again, also after it stopped halfway: the database change is made
-# once, and every run sends both functions and makes all the checks above. For a
-# function in which nothing changed, Supabase keeps the version it has.
+# once, and every run sends both functions, makes all the checks above, and
+# replaces a version that doesn't pass them.
 set -euo pipefail
 REF=yqhzmgikkawxjzvdjvsf
 OLD_REF=ssvehwhblgqtvqkfbkbj
@@ -299,7 +300,7 @@ done
 if [ "$DRY_RUN" = 1 ]; then
   [ -z "$PENDING" ] || echo "[dry run] would apply $CHANGE, then check the database with a read-only query"
   echo "[dry run] would send from main, one at a time: $FUNCTIONS"
-  echo '[dry run] would check that each has its sign-in check on, refuses a request with no sign-in, answers from the version just deployed, and holds the package versions in the lock file'
+  echo '[dry run] would check that each has its sign-in check on, refuses a request with no sign-in, answers from the version just deployed, and holds the package versions in the lock file; one that does not answer or holds other packages would be built again, once'
   echo 'DRY RUN FINISHED: nothing was changed.'
   exit 0
 fi
@@ -315,29 +316,52 @@ read_state 'the database change is applied, but the check could not run; tell Cl
 echo "After: $STATE"
 [ "$STATE" = "$AFTER_STATE" ] || stop 'the database change is applied, but the database is not as reviewed; tell Claude'
 
+# Sends a function, together with the two files that fix its packages.
+send() { # function
+  local file
+  supabase functions deploy "$1" --project-ref "$REF" --use-api </dev/null 2>&1 | tee "$STAGE/deploy.log" \
+    || stop "$1 did not deploy; everything before it is in place and checked, and running this again is safe"
+  # The tool only warns when it cannot send one of these.
+  for file in deno.json deno.lock; do
+    grep -qxF "Uploading asset ($1): supabase/functions/$file" "$STAGE/deploy.log" \
+      || stop "$1 was deployed without $file, so its package versions are not the reviewed ones; tell Claude before anything else"
+  done
+}
+
+# Checks what is live after a deploy. Fails, with the reason in WHY, if that
+# version doesn't answer or holds other packages: a new build can mend that. It
+# can't mend a sign-in check that is off, so there the script stops.
+passes() { # function
+  live_version after "$1"
+  rm -f "${STAGE:?}/answer.json"
+  STATUS=$(curl -s -o "$STAGE/answer.json" -w '%{http_code}' --max-time 30 -X POST "$URL/functions/v1/$1" \
+    -H 'Content-Type: application/json' -d '{}' || true)
+  [ "$STATUS" = 401 ] \
+    || stop "$1 answered $STATUS to a request with no sign-in (expected 401); tell Claude before anything else"
+  echo "$1: refuses a request with no sign-in (401), as it should."
+  # Up to two minutes: Supabase may need a moment to switch to it everywhere.
+  who_answers "$1" '0 2 3 5 10 10 15 15 30 30' "$LISTED" \
+    || { WHY="version $LISTED of $1 does not answer: asked for its own 405, the last answer was $SAID"; return 1; }
+  echo "$1: version $LISTED answers."
+  packages_state after "$1" \
+    || { WHY="version $LISTED of $1 answers, but the package versions inside it are not confirmed"; return 1; }
+}
+
 # One function from start to finish before the next: a fault found in the first
 # leaves the other as it was.
 for name in $FUNCTIONS; do
-  supabase functions deploy "$name" --project-ref "$REF" --use-api </dev/null 2>&1 | tee "$STAGE/deploy.log" \
-    || stop "$name did not deploy; everything before it is in place and checked, and running this again is safe"
-  # The tool only warns when it cannot send one of these.
-  for file in deno.json deno.lock; do
-    grep -qxF "Uploading asset ($name): supabase/functions/$file" "$STAGE/deploy.log" \
-      || stop "$name was deployed without $file, so its package versions are not the reviewed ones; tell Claude before anything else"
-  done
-  live_version after "$name"
-  rm -f "${STAGE:?}/answer.json"
-  STATUS=$(curl -s -o "$STAGE/answer.json" -w '%{http_code}' --max-time 30 -X POST "$URL/functions/v1/$name" \
-    -H 'Content-Type: application/json' -d '{}' || true)
-  [ "$STATUS" = 401 ] \
-    || stop "$name answered $STATUS to a request with no sign-in (expected 401); tell Claude before anything else"
-  echo "$name: refuses a request with no sign-in (401), as it should."
-  # Up to two minutes: Supabase may need a moment to switch to it everywhere.
-  who_answers "$name" '0 2 3 5 10 10 15 15 30 30' "$LISTED" \
-    || stop "version $LISTED of $name does not answer: asked for its own 405, the last answer was $SAID; run this again once, and if it stops here again, tell Claude"
-  echo "$name: version $LISTED answers."
-  packages_state after "$name" \
-    || stop "$name passed the checks before this one, but the package versions inside it are not confirmed; tell Claude before anything else"
+  send "$name"
+  if passes "$name"; then continue; fi
+  # Supabase keeps the version it has when the same files are sent again, also
+  # one that it built wrongly. With a comment added, the files are new to it and
+  # are built again, and so are the files from main after them.
+  echo "Not right yet: $WHY. Supabase builds it again now, first with a comment added, then from the files on main."
+  cp "supabase/functions/$name/index.ts" "$STAGE/index.ts"
+  echo '// Added for a moment, so that Supabase builds this function again.' >> "supabase/functions/$name/index.ts"
+  send "$name"
+  cp "$STAGE/index.ts" "supabase/functions/$name/index.ts"
+  send "$name"
+  passes "$name" || stop "$WHY, also after it was built again; tell Claude before anything else"
 done
 echo 'DONE: the database change is in place, and plans and marking run the code on main.'
 echo 'Next: bash ~/Developer/albus-checkup/check-live-server.sh'
