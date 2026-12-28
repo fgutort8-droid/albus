@@ -38,6 +38,15 @@ def forged_apple_token():
     return (unsigned + b"." + base64.urlsafe_b64encode(signature).rstrip(b"=")).decode()
 
 
+def refused_by_verification(status, body):
+    """Whether the token got as far as Apple's signature check, and failed there."""
+    message = str(body.get("msg", body.get("message", body.get("error_description", "")))).lower()
+    return (status == 400 and (body.get("code") in ("validation_failed", "bad_jwt") or
+                               (body.get("error") == "invalid request" and body.get("error_description") == "Bad ID token"))
+            and any(text in message for text in ("id token", "id_token", "jwt", "signature"))
+            and not any(text in message for text in ("not enabled", "provider is disabled", "detect issuer")))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workdir", default=".", help="Local Supabase project directory")
@@ -73,12 +82,12 @@ def main():
             return None
     opener = urllib.request.build_opener(NoRedirect)
 
-    def call(path, body=None, *, admin=False, method="POST"):
+    def call(path, body=None, *, admin=False, method="POST", session=None):
         credential = admin_key if admin else key
         headers = {"apikey": credential, "Content-Type": "application/json",
                    "X-Supabase-Api-Version": "2024-01-01"}
-        if admin:
-            headers["Authorization"] = "Bearer " + credential
+        if admin or session:
+            headers["Authorization"] = "Bearer " + (session or credential)
         req = urllib.request.Request(api + "/auth/v1/" + path,
                                      data=None if body is None else json.dumps(body).encode(),
                                      headers=headers, method=method)
@@ -132,12 +141,8 @@ def main():
             status, body = call("otp", {"email": fixture_email, "create_user": create_user})
             check(status == 422 and body.get("code") == "email_provider_disabled", "Existing-user OTP remained enabled")
         print("PASS: existing-address OTP refused for create_user=false and true (422 email_provider_disabled)")
-        status, body = call("token?grant_type=id_token", {"provider": "apple", "id_token": forged_apple_token()})
-        message = str(body.get("msg", body.get("message", body.get("error_description", "")))).lower()
-        check(status == 400 and (body.get("code") in ("validation_failed", "bad_jwt") or
-                                (body.get("error") == "invalid request" and body.get("error_description") == "Bad ID token"))
-              and any(text in message for text in ("id token", "id_token", "jwt", "signature"))
-              and not any(text in message for text in ("not enabled", "provider is disabled", "detect issuer")),
+        check(refused_by_verification(*call("token?grant_type=id_token",
+                                            {"provider": "apple", "id_token": forged_apple_token()})),
               "Forged Apple token did not reach token verification")
         print("PASS: Apple provider enabled; forged ID token refused by token verification")
         status, body = call("signup", {})
@@ -145,6 +150,17 @@ def main():
         check(status in (200, 201) and body.get("user", {}).get("is_anonymous") is True,
               "Anonymous signup failed on the local compatibility stack")
         print("PASS: local anonymous signup works; production switches it off after testers update")
+        # An old anonymous account adds Apple with its own session. "Allow manual
+        # linking" is off, and must not stand in the way of that request.
+        session = body.get("access_token")
+        check(isinstance(session, str) and session, "Anonymous signup gave no session")
+        status, body = call("user/identities/authorize?provider=apple", method="GET", session=session)
+        check(status == 404 and body.get("code") == "manual_linking_disabled", "Manual linking is not switched off")
+        check(refused_by_verification(*call("token?grant_type=id_token",
+                                            {"provider": "apple", "id_token": forged_apple_token(), "link_identity": True},
+                                            session=session)),
+              "An anonymous account's request to add Apple did not reach token verification")
+        print("PASS: with manual linking off, an anonymous account's request to add Apple still reaches token verification")
     finally:
         # Try every removal before reporting any, so one failure strands no others.
         for identifier in created:
@@ -158,7 +174,7 @@ def main():
             # Said here as well, because a failed check may already be on its way out.
             print(f"FAIL: {len(leftover)} local test account(s) could not be removed", file=sys.stderr)
     check(not leftover, "Could not remove every local test account")
-    print("PASS: 5 checks; local test accounts removed")
+    print("PASS: 6 checks; local test accounts removed")
 
 
 if __name__ == "__main__":
