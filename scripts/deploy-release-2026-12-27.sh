@@ -19,12 +19,13 @@
 # Before anything, it checks that GitHub's main holds exactly what was
 # reviewed, that the project lacks this one database change and no other, and
 # that both functions are live with their sign-in check on. After, it checks
-# with one read-only query that every piece of the change is in place, and
-# that each function is live and refuses a request with no sign-in.
+# with one read-only query that every piece of the change is in place, that
+# each function is live and refuses a request with no sign-in, and that the
+# packages built into each one have the versions in the lock file.
 #
 # It asks for the albus-setup access token (typing is hidden) instead of using
 # the login saved on this Mac, which belongs to the OLD project, and refuses the
-# old project. It needs Supabase CLI 2.117 or a later 2.x.
+# old project. It needs Supabase CLI 2.117 or a later 2.x, and deno.
 #
 # Safe to run again: a change already applied is only checked, and the
 # functions are redeployed from the same source.
@@ -37,13 +38,13 @@ FUNCTIONS='breakdown grade'
 # Every migration file's name and contents on main, as reviewed.
 MIGRATIONS_DIGEST=424e543de662b616e495f0ad46006e9ed196edf213f82f878c88ade60a916e9b
 # config.toml and every function source file on main, as reviewed.
-SOURCE_DIGEST=b38187c438e662bdac732242a9c18099f0208164e6453fe7b0acdf8e271ea037
+SOURCE_DIGEST=3217298971355d1488462034810f12b462b63fd10b96c049765f4c884cce3def
 DRY_RUN=${DRY_RUN:-1}
 case "$DRY_RUN" in 0|1) ;; *) echo 'DRY_RUN must be 0 or 1'; exit 1;; esac
 stop() { echo "STOPPED: $*; no later step ran." >&2; exit 1; }
 TTY=${ALBUS_TTY:-/dev/tty}   # the tests point this at /dev/null; nothing else sets it
 [ "$REF" != "$OLD_REF" ] || stop 'that is the old project, which this script must never touch'
-for tool in git supabase python3 comm curl; do command -v "$tool" >/dev/null || stop "missing $tool"; done
+for tool in git supabase python3 comm curl deno; do command -v "$tool" >/dev/null || stop "missing $tool"; done
 # Only this run's token may steer the CLI. Any other SUPABASE_* setting left in
 # the shell is dropped: SUPABASE_PROJECT_ID, for one, wins over the linked project.
 for name in $(env | sed -n 's/^\(SUPABASE_[A-Za-z0-9_]*\)=.*/\1/p'); do
@@ -196,6 +197,37 @@ for name in sys.argv[3:]:
 PY
 }
 
+# The versions of the packages inside a function, read back from what Supabase
+# built. Sending the lock file doesn't prove that it was used; this does.
+packages_state() { # function, before|after
+  local status
+  rm -f "${STAGE:?}/built"
+  # The token goes in on standard input, so it is on no command line.
+  status=$(printf 'header = "Authorization: Bearer %s"\n' "$SUPABASE_ACCESS_TOKEN" \
+    | curl -s --max-time 90 --config - -H 'Accept: */*' -o "$STAGE/built" -w '%{http_code}' \
+        "https://api.supabase.com/v1/projects/$REF/functions/$1/body" || true)
+  [ "$status" = 200 ] || { echo "Supabase answered ${status:-nothing} when asked what it built for $1" >&2; return 1; }
+  python3 -I - "$1" "$2" "$STAGE/built" supabase/functions/deno.lock <<'PY'
+import json,re,subprocess,sys
+name,when,built,lock=sys.argv[1:]
+body=open(built,'rb').read()
+if not body.startswith(b'ESZIP'): # compressed with Brotli, which Python can't open
+ unpack='import{pipeline}from"node:stream/promises";import{createBrotliDecompress}from"node:zlib";import p from"node:process";await pipeline(p.stdin,createBrotliDecompress(),p.stdout)'
+ body=subprocess.run(['deno','eval',unpack],input=body[4:] if body[:4]==b'EZBR' else body,capture_output=True).stdout
+locked={}
+for k in json.load(open(lock))['npm']:
+ n,_,v=k.rpartition('@'); locked.setdefault(n,set()).add(v.split('_')[0])
+# Each package's name is stored with its length in front, so text that only
+# mentions a package is not counted.
+found={m.group(0).decode() for m in re.finditer(rb'(?:@[a-z0-9._-]+/)?[a-z0-9._-]+@\d+\.\d+\.\d+[\w.+-]*',body)
+       if m.start()>3 and int.from_bytes(body[m.start()-4:m.start()],'big')==len(m.group(0))}
+if not found: sys.exit('no package versions could be read in what Supabase built for '+name)
+odd=sorted(f for f in found if f.rpartition('@')[2] not in locked.get(f.rpartition('@')[0],()))
+if odd and when=='after': sys.exit(name+' holds package versions that are not in the lock file: '+', '.join(odd))
+print(name+': '+str(len(found))+' packages inside, '+(str(len(odd))+' of them not the version in the lock file' if odd else 'each the version in the lock file'))
+PY
+}
+
 compare
 read_state 'could not read the database'
 echo "Now: $STATE"
@@ -207,10 +239,14 @@ else
   echo "Pending: $CHANGE (test plans, usage history, table security and unused rights)."
 fi
 functions_state before || stop 'the functions are not as expected; tell Claude'
+# Asked now as well, so an answer this cannot read stops it before any change.
+for name in $FUNCTIONS; do
+  packages_state "$name" before || stop "could not read the package versions inside $name; tell Claude"
+done
 
 if [ "$DRY_RUN" = 1 ]; then
   [ -z "$PENDING" ] || echo "[dry run] would apply $CHANGE, then check the database with a read-only query"
-  echo "[dry run] would deploy $FUNCTIONS from main, then check each refuses a request with no sign-in"
+  echo "[dry run] would deploy $FUNCTIONS from main, then check that each refuses a request with no sign-in and holds the package versions in the lock file"
   echo 'DRY RUN FINISHED: nothing was changed.'
   exit 0
 fi
@@ -243,6 +279,10 @@ for name in $FUNCTIONS; do
   [ "$STATUS" = 401 ] \
     || stop "deployed, but $name answered $STATUS to a request with no sign-in (expected 401); tell Claude before anything else"
   echo "$name: refuses a request with no sign-in (401), as it should."
+done
+for name in $FUNCTIONS; do
+  packages_state "$name" after \
+    || stop "both functions are deployed and passed the checks before this one, but the package versions inside $name are not confirmed; tell Claude"
 done
 echo 'DONE: the database change is in place, and plans and marking run the code on main.'
 echo 'Next: bash ~/Developer/albus-checkup/check-live-server.sh'

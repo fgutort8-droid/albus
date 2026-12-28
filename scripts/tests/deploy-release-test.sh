@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Exercise the owner's 27 Dec release script, preview and real run, with local
-# doubles for git, curl and the Supabase CLI; no network. The CLI double keeps
-# state, so the migration list, the database and the function versions it
-# reports change after each step. Each case checks what the script did, and
-# what it refused to do after a failed safeguard.
+# doubles for git, curl, deno and the Supabase CLI; no network. The doubles keep
+# state, so the migration list, the database, the function versions and the
+# packages inside them change after each step. Each case checks what the script
+# did, and what it refused to do after a failed safeguard.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SCRIPT=deploy-release-2026-12-27.sh
@@ -38,6 +38,31 @@ for a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done
 url=
 for a in "$@"; do case "$a" in https://*) url=$a ;; esac; done
 case "$url" in
+  https://api.supabase.com/v1/projects/yqhzmgikkawxjzvdjvsf/functions/*/body)
+    [[ " $* " == *" --config - "* && " $* " != *" -X "* && " $* " != *" -d "* ]] || { echo 'this address is only read, with the token on standard input' >&2; exit 89; }
+    [ "$(cat)" = "header = \"Authorization: Bearer $SUPABASE_ACCESS_TOKEN\"" ] || { echo 'the token did not arrive on standard input' >&2; exit 88; }
+    name=${url#*/functions/}; name=${name%/body}
+    # What is live before this deploy was built without the lock file.
+    if [ -e "$ALBUS_TEST_STATE/deployed-$name" ]; then kind=${ALBUS_TEST_BUILT:-locked}; else kind=${ALBUS_TEST_BUILT_BEFORE:-newest}; fi
+    if [ "$kind" = refused ]; then echo '{"message":"Forbidden"}' > "$out"; printf 403; exit 0; fi
+    python3 - "$kind" "$ALBUS_TEST_SOURCE/supabase/functions/deno.lock" > "$out" <<'PY'
+import json,sys
+kind,lock=sys.argv[1:]
+names=list(json.load(open(lock))['npm'])
+if kind in ('newest','one-off'):
+    newer={'standardwebhooks@1.0.0':'standardwebhooks@1.4.2'}
+    if not set(newer)<=set(names): sys.exit('the lock file no longer has the version this double changes')
+    names=[newer.get(n,n) for n in names]
+# Each package as its length and then its name, as Supabase's own bundler
+# (edge-runtime 1.77.8) writes them, and a mention that is not a package.
+b=b'ESZIP2.3\0\0'+b''.join(len(n).to_bytes(4,'big')+n.encode()+b'\0\0\0\1' for n in names)+b'/* tslib@1.6.1 */'
+if kind=='empty': b=b'ESZIP2.3\0\0/* tslib@1.6.1 */'
+# Backwards stands for compressed: the deno double turns it round again.
+if kind=='compressed': b=b[::-1]
+if kind=='marked': b=b'EZBR'+b[::-1]
+sys.stdout.buffer.write(b)
+PY
+    printf 200 ;;
   */functions/v1/breakdown) printf '%s' "${ALBUS_TEST_BREAKDOWN_PROBE:-401}" ;;
   */functions/v1/grade) printf '%s' "${ALBUS_TEST_GRADE_PROBE:-401}" ;;
   *) echo 'unexpected address' >&2; exit 99 ;;
@@ -131,7 +156,13 @@ PY
   *) echo 'Unexpected CLI command' >&2; exit 99 ;;
 esac
 STUB
-chmod +x "$TEST_DIR/bin/git" "$TEST_DIR/bin/supabase" "$TEST_DIR/bin/curl"
+cat > "$TEST_DIR/bin/deno" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+[ "$1" = eval ] && [[ "$2" == *createBrotliDecompress* ]] || { echo 'Unexpected deno command' >&2; exit 99; }
+python3 -c 'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read()[::-1])'
+STUB
+chmod +x "$TEST_DIR"/bin/*
 
 # The script pins the digests of what was reviewed, so it refuses any other
 # source. The safeguards are tested against a fixture instead: a copy of this
@@ -167,6 +198,16 @@ grep -Eq '^MIGRATIONS_DIGEST=[0-9a-f]{64}$' "$ROOT/scripts/$SCRIPT" \
   || { echo 'FAIL: the script must pin both digests as 64 hex characters' >&2; exit 1; }
 ! grep -Eq '^(MIGRATIONS|SOURCE)_DIGEST=0{64}$' "$ROOT/scripts/$SCRIPT" \
   || { echo 'FAIL: the script still holds a placeholder digest' >&2; exit 1; }
+# The script's own digests, while a pull request adds or changes it: they must be
+# this checkout's, or the owner would find out when it refuses to run. Once it is
+# on main as it stands here, the source may move on without it.
+if git -C "$ROOT" diff --quiet origin/main -- "scripts/$SCRIPT" 2>/dev/null; then
+  echo 'NOTE: the script is on main unchanged, so its digests are not compared with this checkout'
+else
+  [ "$(sed -nE 's/^(MIGRATIONS|SOURCE)_DIGEST=//p' "$ROOT/scripts/$SCRIPT")" = "$FIXTURE_DIGESTS" ] \
+    || { echo "FAIL: supabase/ has changed since the script's digests were written; it would refuse to run" >&2; exit 1; }
+  echo "PASS: the script's own digests are those of this checkout"
+fi
 ! grep -q 'secrets set\|config push' "$ROOT/scripts/$SCRIPT" \
   || { echo 'FAIL: this script must not set secrets or push settings' >&2; exit 1; }
 UNDER_TEST="$TEST_DIR/$SCRIPT"
@@ -208,11 +249,14 @@ grep -q 'Now: test_plans_end=false history_stays=false tables_locked=false spare
   "$TEST_DIR/output" || fail 'the database before the change was not shown'
 for name in breakdown grade; do
   grep -q "$name: live at version 12; this redeploys it" "$TEST_DIR/output" || fail "the live $name was not shown"
+  grep -q "$name: [1-9][0-9]* packages inside, 1 of them not the version in the lock file" "$TEST_DIR/output" \
+    || fail "the package versions inside the live $name were not shown"
 done
 grep -q "\[dry run\] would apply $CHANGE" "$TEST_DIR/output" || fail 'the preview did not say it would apply the change'
 grep -q '\[dry run\] would deploy breakdown grade from main' "$TEST_DIR/output" || fail 'the preview did not say what it would deploy'
 untouched 'the preview'
-! grep -q -v -E '^(git clone|supabase (link|migration list|db query|functions list) )' "$ALBUS_TEST_LOG" \
+! grep -v -E '^(git clone|supabase (link|migration list|db query|functions list) )' "$ALBUS_TEST_LOG" \
+    | grep -q -v -E '^curl .* https://api\.supabase\.com/v1/projects/yqhzmgikkawxjzvdjvsf/functions/(breakdown|grade)/body$' \
   || fail 'the preview ran something other than reads'
 echo 'PASS: the preview checks main and the project, shows what is pending, and reads only'
 
@@ -233,13 +277,17 @@ for name in breakdown grade; do
   grep -q "$name: refuses a request with no sign-in (401)" "$TEST_DIR/output" || fail "$name was not probed"
   called "functions deploy $name --project-ref yqhzmgikkawxjzvdjvsf" || fail "$name was not deployed to the project"
   called "curl .*https://yqhzmgikkawxjzvdjvsf.supabase.co/functions/v1/$name" || fail "the $name probe went somewhere else"
+  grep -q "$name: [1-9][0-9]* packages inside, each the version in the lock file" "$TEST_DIR/output" \
+    || fail "the package versions inside $name were not read back"
 done
 [ "$(grep -c 'functions deploy' "$ALBUS_TEST_LOG")" = 2 ] || fail 'exactly two functions should be deployed'
 [ "$(grep -c 'db push' "$ALBUS_TEST_LOG")" = 1 ] || fail 'expected exactly one push'
 push=$(line_of 'db push'); q=$(last_line_of 'db query'); d=$(line_of 'functions deploy')
-listed=$(last_line_of 'functions list'); probe=$(line_of 'curl ')
-[ "$push" -lt "$q" ] && [ "$q" -lt "$d" ] && [ "$d" -lt "$listed" ] && [ "$listed" -lt "$probe" ] \
-  || fail 'expected the push, its check, the deploys, a read of the functions and the probes, in that order'
+listed=$(last_line_of 'functions list'); probe=$(line_of 'functions/v1/')
+before=$(grep -n -- '/body' "$ALBUS_TEST_LOG" | sed -n 2p | cut -d: -f1); after=$(grep -n -- '/body' "$ALBUS_TEST_LOG" | sed -n 3p | cut -d: -f1)
+[ "$before" -lt "$push" ] && [ "$push" -lt "$q" ] && [ "$q" -lt "$d" ] && [ "$d" -lt "$listed" ] && [ "$listed" -lt "$probe" ] \
+    && [ "$probe" -lt "$after" ] \
+  || fail 'expected the packages, the push, its check, the deploys, a read of the functions, the probes and the packages again, in that order'
 ! called 'secrets' || fail 'it touched the secrets'
 echo 'PASS: the real run applies and checks the change, then deploys, checks and probes both functions'
 
@@ -322,7 +370,12 @@ for name in breakdown grade; do
   expect_stop "$name live without its sign-in check" "$name is live without its sign-in check"
   untouched "$name without its check"
 done
-echo 'PASS: a function missing or without its sign-in check stops it before any change'
+for kind in refused empty; do
+  ALBUS_TEST_BUILT_BEFORE=$kind run 0
+  expect_stop "a live function whose packages cannot be read ($kind)" 'could not read the package versions inside breakdown'
+  untouched "a live function whose packages cannot be read ($kind)"
+done
+echo 'PASS: a function missing, without its sign-in check or with unreadable packages stops it before any change'
 
 ALBUS_TEST_PUSH_FAILS=1 run 0
 expect_stop 'a failed push' 'error applying the database change'
@@ -346,20 +399,33 @@ echo 'PASS: a failed, empty or partial database change stops it before the funct
 for name in breakdown grade; do
   ALBUS_TEST_DEPLOY_FAILS=$name run 0
   expect_stop "$name failing to deploy" "$name did not deploy"
-  ! called 'curl ' || fail "it went on after $name failed to deploy"
+  ! called 'functions/v1/' || fail "it went on after $name failed to deploy"
   for file in deno.json deno.lock; do
     ALBUS_TEST_NOT_SENT="$name $file" run 0
     expect_stop "$name deployed without $file" "$name was deployed without $file"
-    ! called 'curl ' || fail "it went on after $name was deployed without $file"
+    ! called 'functions/v1/' || fail "it went on after $name was deployed without $file"
   done
   ALBUS_TEST_JWT_OFF=$name ALBUS_TEST_JWT_OFF_AFTER=1 run 0
   expect_stop "$name live without its check after the deploy" "$name is not live with its sign-in check on"
-  ! called 'curl ' || fail "it probed a function that failed its check"
+  ! called 'functions/v1/' || fail "it probed a function that failed its check"
 done
 ALBUS_TEST_BREAKDOWN_PROBE=200 run 0
 expect_stop 'breakdown answering a request with no sign-in' 'breakdown answered 200'
 ALBUS_TEST_GRADE_PROBE=500 run 0
 expect_stop 'grade failing on a request with no sign-in' 'grade answered 500'
 echo 'PASS: a failed deploy, a missing lock file, a function without its check, or a wrong answer stops it before DONE'
+
+ALBUS_TEST_BUILT=one-off run 0
+expect_stop 'a function built with another package version' 'breakdown holds package versions that are not in the lock file: standardwebhooks@1.4.2'
+grep -q 'the package versions inside breakdown are not confirmed' "$TEST_DIR/output" || fail 'the refusal did not say what is not confirmed'
+for kind in refused empty; do
+  ALBUS_TEST_BUILT=$kind run 0
+  expect_stop "a deployed function whose packages cannot be read ($kind)" 'the package versions inside breakdown are not confirmed'
+done
+for kind in compressed marked; do
+  ALBUS_TEST_BUILT=$kind run 0
+  expect_pass "a function Supabase returns $kind" "$DONE"
+done
+echo 'PASS: it is only done once the packages built into both functions are read back and match the lock file'
 
 echo "PASS: $SCRIPT preview and real run, with every safeguard failing in turn."

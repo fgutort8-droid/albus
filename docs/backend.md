@@ -58,18 +58,22 @@ and that students can still read the plans and call their own functions.
 
 Each later deploy has a script of its own in `scripts/`, run by the owner. A
 deploy sends only what a function's settings name, so every function in
-`supabase/config.toml` names the shared `deno.json` and `deno.lock`: the server
-then builds it from the package versions the tests ran with. The script stops if
-either file was not sent, and `scripts/check-dependency-controls.py` fails a pull
-request that drops them.
+`supabase/config.toml` names the shared `deno.json` and `deno.lock`, which give
+the server the package versions the tests ran with. Sending them doesn't prove
+the server used them, so from `scripts/deploy-release-2026-12-27.sh` on, a deploy
+script also reads the versions back from what the server built, and says it is
+done only if every one is in the lock file. It stops if either file was not
+sent, and `scripts/check-dependency-controls.py` fails a pull request that drops
+them.
 
 ## Accounts
 
 Students sign in first with native Sign in with Apple. GoTrue verifies the ID
 token and nonce against the bundle ID. Email/password sign-in and email OTP are
 disabled. Old anonymous sessions still refresh and can add Apple in place,
-keeping the same account UUID; that uses the ordinary sign-in endpoint, so
-"Allow manual linking" stays off. A new phone signs in to the same account and
+keeping the same account UUID. That goes to the ordinary sign-in endpoint
+(`/token`, with `link_identity`); "Allow manual linking" only opens
+`/user/identities`, so it stays off. A new phone signs in to the same account and
 plan; tasks stay on the phone. Production turns anonymous sign-ins
 off after testers update, while local stacks keep them on for compatibility
 tests. The app has no CAPTCHA; Apple's ID-token grant is exempt from it.
