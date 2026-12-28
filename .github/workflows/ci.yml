@@ -49,6 +49,7 @@ jobs:
           bash scripts/tests/deploy-delete-without-signin-test.sh
           bash scripts/tests/deploy-apple-id-memory-test.sh
           bash scripts/tests/deploy-sonnet-marking-test.sh
+          bash scripts/tests/deploy-release-test.sh
           bash scripts/tests/greptile-gate-test.sh
       - name: Install checksum-pinned Gitleaks
         env:

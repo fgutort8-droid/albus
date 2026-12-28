@@ -14,7 +14,9 @@ class DependencyControlsTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         for name in ['scripts/check-dependency-controls.py', 'ios/project.yml', 'ios/Package.resolved',
-                     'supabase/functions/deno.json', 'supabase/functions/deno.lock']:
+                     'supabase/functions/deno.json', 'supabase/functions/deno.lock',
+                     'supabase/config.toml', 'supabase/functions/grade/index.ts',
+                     'supabase/functions/breakdown/index.ts']:
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(SOURCE / name, target)
@@ -51,6 +53,20 @@ class DependencyControlsTests(unittest.TestCase):
     def test_lock_disagreement_rejected(self):
         self.replace('ios/project.yml', '40344fb3a7007d772218c6ddf6bca9febd8cb226', '0' * 40)
         self.assertNotEqual(self.run_guard().returncode, 0)
+
+    def test_function_without_the_lock_rejected(self):
+        self.replace('supabase/config.toml', '[functions.grade]\nverify_jwt = true\nimport_map = "./functions/deno.json"\nstatic_files = ["./functions/deno.lock"]\n',
+                     '[functions.grade]\nverify_jwt = true\nimport_map = "./functions/deno.json"\n')
+        result = self.run_guard()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('grade: supabase/config.toml must carry static_files', result.stderr)
+        self.assertNotIn('breakdown', result.stderr)
+
+    def test_function_missing_from_settings_rejected(self):
+        self.replace('supabase/config.toml', '[functions.breakdown]\n', '[functions.renamed]\n')
+        result = self.run_guard()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('breakdown: supabase/config.toml must carry import_map', result.stderr)
 
 if __name__ == '__main__':
     unittest.main()

@@ -68,8 +68,17 @@ if config.get('lock') != {'path': './deno.lock', 'frozen': True}:
     errors.append('Edge dependencies must use a frozen lockfile')
 if not (root / 'supabase/functions/deno.lock').exists():
     errors.append('Edge dependency lock is missing')
+# A deploy sends only what a function's settings name, so each must name the
+# shared settings and the lock file. Read as text: macOS has no tomllib.
+settings = (root / 'supabase/config.toml').read_text()
+blocks = dict(re.findall(r'^\[functions\.([\w-]+)\]\n((?:(?!\[).*\n?)*)', settings, re.M))
+for entry in sorted((root / 'supabase/functions').glob('*/index.ts')):
+    slug = entry.parent.name
+    for line in ('import_map = "./functions/deno.json"', 'static_files = ["./functions/deno.lock"]'):
+        if line not in blocks.get(slug, '').splitlines():
+            errors.append(f'{slug}: supabase/config.toml must carry {line}')
 for error in errors:
     print(error, file=sys.stderr)
 if errors:
     raise SystemExit(1)
-print('Dependency controls pass: SHA-pinned actions, scoped tokens, Swift revisions and frozen Edge lock.')
+print('Dependency controls pass: SHA-pinned actions, scoped tokens, Swift revisions and a frozen Edge lock that each deploy sends.')
