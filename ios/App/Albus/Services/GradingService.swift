@@ -326,10 +326,13 @@ struct GradingService {
     static func serverNormalised(_ raw: String) -> String {
         var work = raw
         for (pattern, replacement) in [
+            // Its first step, `cleanText` in `_shared/text.ts`: a page break
+            // starts a line, and what a database refuses or what turns text
+            // round goes.
+            (#"[\u000B\u000C\u0085]"#, "\n"),
+            (#"[\u0000-\u0008\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]"#, ""),
             ("\r\n?", "\n"),
             ("\u{00AD}", ""),
-            // A line that is nothing but a number is a page number.
-            ("\n[ \t]*[0-9]{1,4}[ \t]*(?=\n)", "\n"),
             ("[ \t]+", " "),
             (" *\n *", "\n"),
             ("\n{3,}", "\n\n"),

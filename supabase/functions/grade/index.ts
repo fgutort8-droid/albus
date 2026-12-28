@@ -78,7 +78,7 @@ function parseBody(body: RequestBody) {
 
   // Normalised before it is measured, not after: the caps should describe the
   // work as the model will see it, and OCR output can be a fifth whitespace.
-  const work = typeof body.work === "string" ? normaliseWork(cleanText(body.work)) : "";
+  const work = typeof body.work === "string" ? normaliseWork(body.work) : "";
 
   // Rejected, not truncated. Silently marking the first 20,000 characters of a
   // longer essay would return a grade for work the student did not submit.
@@ -103,9 +103,10 @@ function parseBody(body: RequestBody) {
 
   // What the student was marking, in their words — a filename, "Photo of your
   // work", or nothing. Only ever used to label their own history row and, once
-  // fenced, to tell the model what kind of thing it is looking at.
+  // fenced, to tell the model what kind of thing it is looking at. Always one
+  // line: cleaned first, since that turns the rarer line breaks into new lines.
   const title = typeof body.title === "string"
-    ? cleanText(body.title.replace(/\s+/g, " ").trim(), MAX_TITLE_CHARS)
+    ? cleanText(cleanText(body.title).replace(/\s+/g, " ").trim(), MAX_TITLE_CHARS)
     : "";
 
   return { assignmentId, rubricId, criteria, work, presentation, title };

@@ -247,19 +247,21 @@ Deno.test("provider response accounting survives unusable results without loggin
       "a request that could never be saved is refused or cleaned before it costs anything",
       async () => {
         mode = "refusal";
-        const plan = (body: Record<string, unknown>) =>
-          handlers[0](
+        const send = (endpoint: number, body: Record<string, unknown>) =>
+          handlers[endpoint](
             new Request("https://unit.invalid/function", {
               method: "POST",
               headers: { Authorization: "Bearer unit-token", "content-type": "application/json" },
-              body: JSON.stringify({
-                title: "Unit assignment",
-                deadline: new Date(Date.now() + 86_400_000).toISOString(),
-                estimated_minutes: 60,
-                ...body,
-              }),
+              body: JSON.stringify(body),
             }),
           );
+        const plan = (body: Record<string, unknown>) =>
+          send(0, {
+            title: "Unit assignment",
+            deadline: new Date(Date.now() + 86_400_000).toISOString(),
+            estimated_minutes: 60,
+            ...body,
+          });
         for (
           const deadline of [
             "+275760-09-13T00:00:00Z",
@@ -294,6 +296,17 @@ Deno.test("provider response accounting survives unusable results without loggin
         assertEquals(sent.includes("Essay on maps"), true);
         assertEquals(sent.includes("Two\\nlines"), true);
         assertEquals(/\\u0000|\\ud83d|\u202E/i.test(sent), false);
+
+        // A marking's title is one line, whatever kind of line break is in it.
+        providerRequests.length = 0;
+        await (await send(1, {
+          title: "Essay\u0085 on\f maps",
+          work: "Synthetic student work. ".repeat(10),
+        })).body?.cancel();
+        assertEquals(
+          JSON.stringify(providerRequests[0].messages).includes("Essay on maps"),
+          true,
+        );
       },
     );
     await t.step("a plan request leaves room for the model's reasoning", async () => {

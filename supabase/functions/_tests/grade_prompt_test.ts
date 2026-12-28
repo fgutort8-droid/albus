@@ -517,7 +517,7 @@ Deno.test("normalising strips what costs tokens and keeps what carries meaning",
   assertStringIncludes(out, "It endedin 1991.");
   assert(!out.includes("\r"));
   assert(!out.includes(soft), "soft hyphens are invisible and billed");
-  assert(!/\n\s*12\s*\n/.test(out), "a bare page number is not part of the essay");
+  assert(out.includes("\n12\n"), "alone on its line it can be the answer, not a page number");
   assert(!/\n{3,}/.test(out), "no run of blank lines survives");
 });
 
@@ -537,10 +537,10 @@ Deno.test("normalising a realistic extract is a material saving", () => {
   ].join("\n");
   const raw = Array.from({ length: 20 }, () => page).join("\n");
   const saving = 1 - normaliseWork(raw).length / raw.length;
-  // Measured at 16.7% on this fixture. The threshold sits just under the real
+  // Measured at 14.7% on this fixture. The threshold sits just under the real
   // figure rather than at some round number nobody checked: it is here to catch
   // the normaliser silently stopping, not to be a target.
-  assert(saving > 0.15, `only saved ${(saving * 100).toFixed(1)}%`);
+  assert(saving > 0.14, `only saved ${(saving * 100).toFixed(1)}%`);
 });
 
 Deno.test("the hash changes when what it was marked against changes", async () => {
@@ -722,7 +722,8 @@ const MIRRORED_IN_THE_APP: [string, string, number][] = [
   ["  Leading and trailing  \n\n", "Leading and trailing", 20],
   ["Windows\r\nline\rendings\r\n", "Windows\nline\nendings", 20],
   ["soft\u00ADhyphen", "softhyphen", 10],
-  ["Para one.\n12\nPara two.\n  3  \nPara three.", "Para one.\n\nPara two.\n\nPara three.", 33],
+  // The answers on a maths sheet. They used to go, taken for page numbers.
+  ["1. 6 x 7 =\n42\n2. 9 x 9 =\n  81  \nDone", "1. 6 x 7 =\n42\n2. 9 x 9 =\n81\nDone", 32],
   ["The year\n2024 was\nlong.", "The year\n2024 was\nlong.", 23],
   ["Tabs\t\tand   spaces", "Tabs and spaces", 15],
   ["Line one  \n   Line two", "Line one\nLine two", 17],
@@ -732,7 +733,11 @@ const MIRRORED_IN_THE_APP: [string, string, number][] = [
   ["Emoji \u{1F600} and \u00E9\n\nnext", "Emoji \u{1F600} and \u00E9\n\nnext", 20],
   ["Page\n12345\nfive digits stay", "Page\n12345\nfive digits stay", 27],
   ["Sep\u2028line", "Sep\u2028line", 8],
-  ["\u0085Next line\u0085", "\u0085Next line\u0085", 11],
+  ["Page one\f42\fPage three", "Page one\n42\nPage three", 22],
+  ["\u0085Next line\u0085and\vthis", "Next line\nand\nthis", 18],
+  ["Bell\u0007, NUL\u0000, DEL\u007F, C1\u0081\u009F.", "Bell, NUL, DEL, C1.", 19],
+  ["Turned\u202E round\u2066 and back\u2069.", "Turned round and back.", 22],
+  ["A joiner\u200D and a mark\u200F stay", "A joiner\u200D and a mark\u200F stay", 26],
 ];
 
 Deno.test("normaliseWork still matches the copy the iOS app keeps", () => {
@@ -877,10 +882,10 @@ Deno.test("correcting the rubric's text makes marking the same work a new questi
 Deno.test("what the marker writes can be stored, whatever is in it", () => {
   const long = "a".repeat(1199) + "\u{1F600}";
   const grade = normaliseGrade({
-    overall_marks: null,
+    overall_marks: Number.NEGATIVE_INFINITY,
     total_marks: null,
     grade_label: "B\u0000+",
-    grade_note: "A clear \u202Eargument.",
+    grade_note: "A clear\u0085 \u202Eargument.",
     feedback: "Good\u0000 work.\nKeep going.",
     criteria: [{
       code: "A",

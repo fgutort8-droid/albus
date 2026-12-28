@@ -38,25 +38,23 @@ export const MAX_PRESENTATION_CHARS = 400;
 export const GRADE_MODEL = "claude-sonnet-5";
 
 /**
- * Strip everything that costs tokens and carries no meaning.
+ * The student's work, safe to store and without what costs tokens and carries
+ * no meaning.
  *
  * Extracted PDF and OCR text is mostly whitespace: hard-wrapped lines padded to
- * the margin, a blank line between every paragraph and the next, soft hyphens
- * left over from justification, and a bare page number every few hundred words.
- * None of it changes how the work reads and all of it is billed.
+ * the margin, a blank line between every paragraph and the next, and soft
+ * hyphens left over from justification. None of it changes how the work reads
+ * and all of it is billed.
  *
- * Conservative on purpose. Repeated running headers would save more, but
- * telling a header from a student who genuinely repeats a phrase needs a
+ * Conservative on purpose. Leaving out running headers and page numbers would
+ * save more, but telling a page number from the answer on a maths sheet needs a
  * heuristic that can be wrong, and being wrong here means deleting part of
- * somebody's essay before marking it.
+ * somebody's work before marking it.
  */
 export function normaliseWork(raw: string): string {
-  return raw
+  return cleanText(raw)
     .replace(/\r\n?/g, "\n")
     .replace(/\u00AD/g, "")
-    // A line that is nothing but a number is a page number. A line that is a
-    // number inside a sentence is not, and is left alone.
-    .replace(/\n[ \t]*\d{1,4}[ \t]*(?=\n)/g, "\n")
     .replace(/[ \t]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -481,7 +479,7 @@ export function normaliseGrade(
   // A rubric's marks add up to 40,000 at the very most, so a number past that
   // is not a mark, and one the database cannot hold would lose the marking.
   const num = (v: unknown): number | null =>
-    typeof v === "number" && v <= 100_000 ? Math.max(0, Math.round(v)) : null;
+    typeof v === "number" && Number.isFinite(v) && v <= 100_000 ? Math.max(0, Math.round(v)) : null;
   const words = (v: unknown, max: number): string =>
     typeof v === "string" ? cleanText(v.trim(), max) : "";
 
@@ -515,7 +513,7 @@ export function normaliseGrade(
     // Newlines collapsed rather than kept: this renders on one line at display
     // size, and a "grade" that arrives as a paragraph is the model answering a
     // different question.
-    const flat = cleanText(v.replace(/\s+/g, " ").trim());
+    const flat = cleanText(v).replace(/\s+/g, " ").trim();
     if (!flat) return null;
     if (flat.length <= max) return flat;
     // Cut at a word, not a character. The first live grading ended
