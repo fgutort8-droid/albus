@@ -32,12 +32,17 @@ struct WorkExtractorTests {
 
     @Test("the words after a picture kept byte for byte are read too", arguments: ["essay.rtf", "essay.txt"])
     func rawPicture(name: String) async throws {
-        // Bytes that look like the file's own braces, one of them escaped, and
-        // the zero that every kind of picture has. Before them come the code for
-        // a printer's paper bin and the words `\bin40`, which hold no picture.
-        let picture = Data([0x7D, 0x7B, 0x5C, 0x7B, 0xFF, 0x00, 0x7D])
-        let start = Data(#"{\rtf1\ansi\binsxn1 Before \\bin40 it.{\pict\wmetafile8\bin7 "#.utf8)
-        #expect(try await read(start + picture + Data("} After it.}".utf8), as: name) == #"Before \bin40 it. After it."#)
+        // Bytes that look like the file's own braces, one of them escaped.
+        let braces = Data([0x7D, 0x7B, 0x5C, 0x7B, 0xFF, 0x00, 0x7D])
+        // The start of a JPEG whose first zero comes after a comment of 300 bytes.
+        let comment = Data(String(repeating: "a comment } ", count: 25).utf8)
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xFE, 0x01, 0x2E]) + comment + Data([0xFF, 0xC0, 0x00, 0x0B])
+        for picture in [braces, jpeg] {
+            // Before it come the code for a printer's paper bin and the words
+            // `\bin40`, which hold no picture.
+            let start = Data(#"{\rtf1\ansi\binsxn1 Before \\bin40 it.{\pict\jpegblip\bin\#(picture.count) "#.utf8)
+            #expect(try await read(start + picture + Data("} After it.}".utf8), as: name) == #"Before \bin40 it. After it."#)
+        }
     }
 
     @Test("a plain-text file is read exactly as written")

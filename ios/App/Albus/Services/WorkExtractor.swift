@@ -108,42 +108,38 @@ enum WorkExtractor {
     /// most, and then N bytes. The system's reader doesn't know that code. It
     /// takes a brace among those bytes for one of the file's own, and the words
     /// after the picture are lost. So it gets the file with those bytes left out.
+    ///
+    /// Pictures have zeros among their bytes, and text has none. So in a file
+    /// without a single one, this code is an example in somebody's essay.
     private static func withoutRawPictures(_ data: Data) -> Data {
         let code = Data(#"\bin"#.utf8)
-        guard data.range(of: code) != nil else { return data }
+        guard data.range(of: code) != nil, data.contains(0) else { return data }
         return data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Data in
             var kept = Data(capacity: bytes.count)
             var position = 0
             var copied = 0
             while position < bytes.count {
                 guard bytes[position] == UInt8(ascii: "\\") else { position += 1; continue }
-                guard bytes[position...].starts(with: code),
-                      let picture = rawPicture(bytes[(position + code.count)...]) else {
+                let digits = bytes[position...].starts(with: code)
+                    ? bytes[(position + code.count)...].prefix { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
+                    : bytes[position..<position]
+                guard !digits.isEmpty else {
                     // What follows a backslash goes with it, another one too.
                     position += 2
                     continue
                 }
                 kept.append(contentsOf: bytes[copied..<position])
                 kept.append(contentsOf: #"\bin0 "#.utf8)
-                position = picture.endIndex
+                var picture = bytes[digits.endIndex...]
+                if picture.first == UInt8(ascii: " ") { picture = picture.dropFirst() }
+                // More than the file holds means that it was cut short.
+                let length = Int(String(decoding: digits, as: UTF8.self)) ?? bytes.count
+                position = picture.dropFirst(length).startIndex
                 copied = position
             }
             kept.append(contentsOf: bytes[copied...])
             return kept
         }
-    }
-
-    /// The bytes of a picture, if `rest` starts with their number and holds one.
-    /// Every kind of picture has a zero among its first bytes, and text has none:
-    /// without it, this is an example of the code in somebody's essay.
-    private static func rawPicture(_ rest: Slice<UnsafeRawBufferPointer>) -> Slice<UnsafeRawBufferPointer>? {
-        let digits = rest.prefix { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
-        guard !digits.isEmpty else { return nil }
-        var picture = rest[digits.endIndex...]
-        if picture.first == UInt8(ascii: " ") { picture = picture.dropFirst() }
-        // More than the file holds means that it was cut short.
-        picture = picture.prefix(Int(String(decoding: digits, as: UTF8.self)) ?? rest.count)
-        return picture.prefix(64).contains(0) ? picture : nil
     }
 
     /// Whether anything but white space follows the group in braces that `data`
