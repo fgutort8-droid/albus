@@ -250,35 +250,45 @@ struct WorkInputTests {
         let slow = picture(of: "Older rubric"), quick = picture(of: "Newer rubric")
         let arrives = Gate(), asked = Gate()
 
-        let older = Task { await scan.words(ofPhoto: {
+        let older = scan.words {
             asked.open()
             await arrives.wait()
             return olderCanBeRead ? slow : nil
-        }) }
+        }
         await asked.wait()
-        let newer = await scan.words(ofPhoto: { quick })
+        let newer = await scan.words { quick }.value
         arrives.open()
 
         #expect(await older.value == nil)
         #expect(newer == .success("Newer rubric"))
     }
 
-    @Test("a rubric photo says when it can't be read, and nothing once the student has moved on")
-    func rubricPhotoFailsOrIsDropped() async {
-        let scan = WorkInput()
-        #expect(await scan.words(ofPhoto: { nil }) == .failure(.unreadable))
+    @Test("a rubric photo says when it can't be read")
+    func rubricPhotoFails() async {
+        #expect(await WorkInput().words { nil }.value == .failure(.unreadable))
+    }
 
-        let arrives = Gate(), asked = Gate()
-        let late = picture(of: "Late rubric")
-        let reading = Task { await scan.words(ofPhoto: { asked.open(); await arrives.wait(); return late }) }
-        await asked.wait()
+    @Test("a rubric photo is dropped by what happens right after choosing it, before it has loaded")
+    func droppedBeforeItStarts() async {
+        let scan = WorkInput()
+        let photo = picture(of: "Some rubric")
+        var loads = 0
+
+        let overtaken = scan.words { loads += 1; return photo }
+        let chosenNext = scan.words { loads += 1; return photo }
+        #expect(loads == 0, "neither has started to load yet")
+        #expect(await overtaken.value == nil)
+        #expect(await chosenNext.value == .success("Some rubric"))
+
+        let dropped = scan.words { photo }
         scan.clear() // what opening the editor does
-        arrives.open()
-        #expect(await reading.value == nil)
+        #expect(await dropped.value == nil)
     }
 
     @Test("opening the rubric editor drops a photo still being read")
     func theEditorDropsALatePhoto() throws {
         #expect(try Self.screen().contains("if opened != nil { rubricScan.clear() }"))
+        #expect(try Self.screen().contains("let scanned = rubricScan.words {"),
+                "the choice is taken before anything else can happen")
     }
 }

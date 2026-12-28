@@ -295,8 +295,10 @@ struct GraderScreen: View {
         .onChange(of: rubricPhoto) { _, item in
             guard let item else { return }
             rubricPhoto = nil // so that the same photo can be chosen once more
+            // Taken here, not inside the task, so opening the editor at once drops it.
+            let scanned = rubricScan.words { try await item.loadTransferable(type: Data.self) }
             Task {
-                switch await rubricScan.words(ofPhoto: { try await item.loadTransferable(type: Data.self) }) {
+                switch await scanned.value {
                 case nil:
                     return // the student has moved on
                 case .failure:

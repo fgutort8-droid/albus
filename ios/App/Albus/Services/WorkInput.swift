@@ -32,6 +32,7 @@ final class WorkInput {
     private(set) var failedPhoto = false
 
     private var reading: Task<Void, Never>?
+    private var clears = 0
 
     /// True from the moment a file or photo is chosen: a photo may have to come
     /// from iCloud before it can be read.
@@ -87,17 +88,23 @@ final class WorkInput {
         return task
     }
 
-    /// The words of a photo that is not the work: a rubric's. Nil when another
-    /// photo was chosen since, or `clear` was called: this one no longer counts,
-    /// whether it could be read or not.
-    func words(ofPhoto load: @escaping @MainActor () async throws -> Data?) async
-        -> Result<String, WorkExtractor.Failure>? {
+    /// The words of a photo that is not the work: a rubric's. The value is nil
+    /// when another photo was chosen since, or `clear` was called: this one no
+    /// longer counts, whether it could be read or not.
+    ///
+    /// The choice is taken before this returns, so whatever happens next is
+    /// after it, also before the photo has started to load.
+    func words(ofPhoto load: @escaping @MainActor () async throws -> Data?)
+        -> Task<Result<String, WorkExtractor.Failure>?, Never> {
         clear()
+        let mine = clears
         let reading = readPhoto(load)
-        await reading.value
-        guard !reading.isCancelled else { return nil }
-        if let failure { return .failure(failure) }
-        return text.isEmpty ? nil : .success(text)
+        return Task {
+            await reading.value
+            guard clears == mine else { return nil }
+            if let failure { return .failure(failure) }
+            return .success(text)
+        }
     }
 
     /// The student stays with what is in the box, whatever file or photo came
@@ -110,6 +117,7 @@ final class WorkInput {
 
     /// Empties everything for the next piece of work.
     func clear() {
+        clears += 1
         useTheBox()
         text = ""
         label = nil
