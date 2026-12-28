@@ -289,11 +289,12 @@ struct GradingService {
     /// taken for this one. The server records the assignment and the work's
     /// length as it measured it (`serverLength(of:)`); both must agree.
     ///
-    /// Where they don't, the grading comes later but is not lost: once the
-    /// server can no longer be marking, `MarkingCoordinator` sends the work
-    /// again and is given the saved grading, free. That is what happens in
-    /// builds 7 and 8, which only testers have, when the work has a page break
-    /// or a number alone on a line: the server used to leave such a line out.
+    /// They don't in builds 7 and 8, which only testers have, when the work has a
+    /// page break or a number alone on a line: the server used to leave such a
+    /// line out. `MarkingCoordinator` then sends the work again, once the server
+    /// can no longer be marking. It is given the saved grading, free, if the
+    /// rubric and all else that goes into a marking are still the same. If not,
+    /// the work is marked anew, which counts as another marking.
     func recover(since: Date, assignmentID: UUID?, workLength: Int) async throws -> Result? {
         guard let client else { throw Failure.unavailable }
         var query = client.from("gradings")
