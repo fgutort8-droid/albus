@@ -48,16 +48,20 @@ PYTHON
 }
 
 # The download, with a double for the network and no waiting: an answer that
-# breaks off and one refused are asked for again, a file other than the pinned
-# one is never run, and four failures in a row end in an error, not a crash.
+# breaks off while it is read and one refused are asked for again, a file other
+# than the pinned one is never run, and four failures in a row end in an error,
+# not a crash.
 mkdir "$TEST_DIR/double"
 cat > "$TEST_DIR/double/sitecustomize.py" <<'PYTHON'
 import http.client, io, os, time, urllib.error, urllib.request
 answers = iter(os.environ["ALBUS_TEST_ANSWERS"].split())
+class CutShort(io.BytesIO):
+    def read(self, *_):
+        raise http.client.IncompleteRead(b"part of it")
 def urlopen(url, timeout):
     answer = next(answers)
-    if answer == "cut":
-        raise http.client.IncompleteRead(b"part of it")
+    if answer == "cut":  # accepted and opened, as in real life: it breaks off later
+        return CutShort()
     if answer == "busy":
         raise urllib.error.HTTPError(url, 503, "Service Unavailable", {}, None)
     return io.BytesIO(b"select 'another file';")
