@@ -62,11 +62,20 @@ deploy sends only what a function's settings name, so every function in
 the server the package versions the tests ran with. Sending them doesn't prove
 the server used them, so from `scripts/deploy-release-2026-12-27.sh` on, a deploy
 script also reads the versions back from what the server built. It updates one
-function at a time and goes on only when that one runs its new code and holds
-exactly the packages in the lock file. It stops if either file was not sent, and
-`scripts/check-dependency-controls.py` fails a pull request that drops them.
-Wherever it stopped, it can be run again: what is in place is only checked, and
-a function that can't start is replaced.
+function at a time and goes on only when the version Supabase lists for it is
+the one that answers (each answer names its own in `X-Function-Version`) and
+holds exactly the packages in the lock file. It stops if either file was not
+sent, and `scripts/check-dependency-controls.py` fails a pull request that drops
+them.
+
+Wherever that script stopped, it can be run again: it makes the database change
+once, and sends and checks both functions every time. Since 14 December 2026
+Supabase [keeps a version](https://supabase.com/changelog/edge-functions-skip-unchanged-deploys)
+when the same files are sent again. A version that was built wrongly from the
+right files is therefore not replaced by another run, which stops at it again.
+Name one function per `supabase functions deploy`: when 2.x sends several
+together, a later return to older code [can be skipped](https://github.com/supabase/cli/issues/8232)
+without a word.
 
 ## Accounts
 

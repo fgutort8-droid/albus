@@ -18,20 +18,20 @@
 #
 # Before anything, it checks that GitHub's main holds exactly what was
 # reviewed, that the project lacks this one database change and no other, that
-# both functions are live with their sign-in check on, and which code they run.
+# both functions are live, and that it can ask them and read what is inside.
 # After the database change, it checks with one read-only query that every piece
 # of it is in place. Then it updates one function at a time: grade is not touched
-# until breakdown is live, refuses a request with no sign-in, runs its new code,
-# and holds the package versions in the lock file. Then grade has to pass the
-# same checks.
+# until breakdown has its sign-in check on, refuses a request with no sign-in,
+# answers from the version just deployed, and holds the package versions in the
+# lock file. Then grade has to pass the same checks.
 #
 # It asks for the albus-setup access token (typing is hidden) instead of using
 # the login saved on this Mac, which belongs to the OLD project, and refuses the
 # old project. It needs Supabase CLI 2.117 or a later 2.x, and deno.
 #
-# Safe to run again, also after it stopped halfway: what is already in place is
-# only checked, and a function that an earlier run left unable to start is
-# replaced.
+# Safe to run again, also after it stopped halfway: the database change is made
+# once, and every run sends both functions and makes all the checks above. For a
+# function in which nothing changed, Supabase keeps the version it has.
 set -euo pipefail
 REF=yqhzmgikkawxjzvdjvsf
 OLD_REF=ssvehwhblgqtvqkfbkbj
@@ -41,7 +41,7 @@ FUNCTIONS='breakdown grade'
 # Every migration file's name and contents on main, as reviewed.
 MIGRATIONS_DIGEST=1b9184f9d13ba142525633b7ef826402762615fc4d603bf24ac945cee89b0fef
 # config.toml and every function source file on main, as reviewed.
-SOURCE_DIGEST=59993d79d9e42478add1435b28b9d53c9ebeb947af3d37bfeedb1a6d14b92224
+SOURCE_DIGEST=418ccc6304691e718ca3879a88d88d1f6b3588e1068f7741313e444c7a4d2864
 DRY_RUN=${DRY_RUN:-1}
 case "$DRY_RUN" in 0|1) ;; *) echo 'DRY_RUN must be 0 or 1'; exit 1;; esac
 stop() { echo "STOPPED: $*; no later step ran." >&2; exit 1; }
@@ -178,54 +178,58 @@ PY
 BEFORE_STATE='test_plans_end=false history_stays=false tables_locked=false spare_rights_gone=false app_can_work=true students_can_reach=false'
 AFTER_STATE='test_plans_end=true history_stays=true tables_locked=true spare_rights_gone=true app_can_work=true students_can_reach=false'
 
-# Each function named, with the gateway's sign-in check on.
-functions_state() { # before|after, function...
+# Sets LISTED to the version of a function that Supabase lists as deployed.
+# Before its deploy a function only has to be there, because the deploy also
+# turns the gateway's sign-in check on; after it, that check has to be on.
+live_version() { # before|after, function
   supabase functions list --project-ref "$REF" --output json > "$STAGE/functions.json" </dev/null \
-    || stop 'could not read the live functions'
-  python3 - "$STAGE/functions.json" "$@" <<'PY'
+    || stop 'could not read the live functions; tell Claude'
+  LISTED=$(python3 - "$STAGE/functions.json" "$@" <<'PY'
 import json,sys
+when,name=sys.argv[2:]
 rows=json.load(open(sys.argv[1])) or []
 rows=rows.get('functions',rows.get('rows',[])) if isinstance(rows,dict) else rows
-if not isinstance(rows,list) or not all(isinstance(r,dict) for r in rows): sys.exit('could not read the live functions; tell Claude')
-for name in sys.argv[3:]:
- m=[r for r in rows if r.get('slug',r.get('name'))==name]
- if sys.argv[2]=='before':
-  if len(m)!=1: sys.exit(name+' is not live on the project; this script only updates it, so tell Claude')
-  if m[0].get('verify_jwt') is not True: sys.exit(name+' is live without its sign-in check; tell Claude')
-  print(name+': live at version '+str(m[0].get('version')))
- else:
-  if len(m)!=1 or m[0].get('verify_jwt') is not True or m[0].get('status','ACTIVE')!='ACTIVE':
-   sys.exit(name+' is not live with its sign-in check on; tell Claude before anything else')
-  print(name+': live at version '+str(m[0].get('version'))+', sign-in check on')
+if not isinstance(rows,list) or not all(isinstance(r,dict) for r in rows): sys.exit('could not read the list of live functions')
+m=[r for r in rows if r.get('slug',r.get('name'))==name]
+if len(m)!=1 or type(m[0].get('version')) is not int: sys.exit(name+' is not live on the project; this script only updates it')
+if when=='after' and (m[0].get('verify_jwt') is not True or m[0].get('status','ACTIVE')!='ACTIVE'):
+ sys.exit(name+' is not live with its sign-in check on')
+print(m[0]['version'],'on' if m[0].get('verify_jwt') is True else 'OFF')
 PY
+) || stop "$2 is not as it should be $1 its deploy; tell Claude"
+  echo "$2: version ${LISTED% *} is live, sign-in check ${LISTED#* }."
+  LISTED=${LISTED% *}
 }
 
-# Which code answers for a function. The 401 for a request with no sign-in comes
-# from Supabase before the function starts, so one that can't start gives it
-# too. An OPTIONS request, the question a browser asks in advance, is passed on
-# without a sign-in, and each function answers it itself: 405, it only takes
-# POST. This release adds two headers to every answer, nosniff and no-store. The
-# code before it sends neither, and one of them alone could be Supabase's own.
-# For a function that can't start or be loaded, Supabase answers with an error of
-# its own. Asks until it gets an answer that is wanted. Sets CODE to new, old,
-# down or unknown, and SAID to the last answer.
-who_answers() { # function, seconds to wait before each try, the codes wanted
-  local name=$1 waits=$2 wait
-  shift 2
+# Which version of a function answers. The 401 for a request with no sign-in
+# comes from Supabase before the function starts, so one that can't start gives
+# it too. An OPTIONS request, the question a browser asks in advance, is passed
+# on without a sign-in, and each function answers it itself: 405, it only takes
+# POST. From this release on, that answer names the version it comes from. For a
+# function that can't be loaded, started or run, Supabase answers with an error
+# of its own. Asks until the version wanted answers or, before the deploys,
+# until an answer shows that asking works. Sets SAID to the last answer.
+who_answers() { # function, seconds to wait before each try, a version or "any"
+  local name=$1 waits=$2 wanted=$3 wait version reason
   for wait in $waits; do
     sleep "$wait"
     rm -f "${STAGE:?}/answer.json" "${STAGE:?}/answer.head"
     SAID=$(curl -s -D "$STAGE/answer.head" -o "$STAGE/answer.json" -w '%{http_code}' --max-time 30 \
       -X OPTIONS "$URL/functions/v1/$name" || true)
-    CODE=unknown
+    version=
     if [ "$SAID" = 405 ] && grep -qs METHOD_NOT_ALLOWED "$STAGE/answer.json"; then
-      if grep -qi '^x-content-type-options: *nosniff' "$STAGE/answer.head" \
-        && grep -qi '^cache-control:.*no-store' "$STAGE/answer.head"; then CODE=new
-      else CODE=old; SAID='405 from the code before this release'; fi
-    elif grep -Eqs 'BOOT_ERROR|LOAD_FUNCTION_' "$STAGE/answer.head" "$STAGE/answer.json"; then
-      CODE=down; SAID="$SAID, which says that it can't start"
+      version=$(grep -i '^x-function-version:' "$STAGE/answer.head" | tr -dc '0-9' || true)
+      SAID="405 from ${version:+version }${version:-code that names no version, like that before this release}"
+      [ "$wanted" != any ] || return 0
+    else
+      reason=$(cat "$STAGE/answer.head" "$STAGE/answer.json" 2>/dev/null \
+        | grep -Eo 'BOOT_ERROR|LOAD_FUNCTION_[A-Z_]+|WORKER_[A-Z_]+' | head -1 || true)
+      if [ -n "$reason" ]; then
+        SAID="$SAID, Supabase's $reason: it can't run"
+        [ "$wanted" != any ] || return 0
+      fi
     fi
-    case " $* " in *" $CODE "*) return 0 ;; esac
+    [ "$version" != "$wanted" ] || return 0
   done
   return 1
 }
@@ -233,21 +237,22 @@ who_answers() { # function, seconds to wait before each try, the codes wanted
 # The versions of the packages inside a function, read back from what Supabase
 # built. Sending the lock file doesn't prove that it was used; this does. Part of
 # an answer could hide a wrong version, so the download and the unpacking must
-# not fail, and in this release the packages must be the lock file's, all of them
-# and no other: deno unpacks a file whose end is missing without a word.
-packages_state() { # function, old|new code
+# not fail, and after a deploy the packages must be the lock file's, all of them
+# and no other: deno unpacks a file whose end is missing without a word. Before
+# it, this only shows that they can be read, so any version will do.
+packages_state() { # before|after, function
   local status
   rm -f "${STAGE:?}/built"
   # The token goes in on standard input, so it is on no command line. A download
   # cut short has already been answered 200; only curl's own result tells.
   status=$(printf 'header = "Authorization: Bearer %s"\n' "$SUPABASE_ACCESS_TOKEN" \
     | curl -s --max-time 90 --config - -H 'Accept: */*' -o "$STAGE/built" -w '%{http_code}' \
-        "https://api.supabase.com/v1/projects/$REF/functions/$1/body") \
-    || { echo "the download of what Supabase built for $1 failed or was cut short" >&2; return 1; }
-  [ "$status" = 200 ] || { echo "Supabase answered $status when asked what it built for $1" >&2; return 1; }
+        "https://api.supabase.com/v1/projects/$REF/functions/$2/body") \
+    || { echo "the download of what Supabase built for $2 failed or was cut short" >&2; return 1; }
+  [ "$status" = 200 ] || { echo "Supabase answered $status when asked what it built for $2" >&2; return 1; }
   python3 -I - "$1" "$2" "$STAGE/built" supabase/functions/deno.lock <<'PY'
 import json,re,subprocess,sys
-name,code,built,lock=sys.argv[1:]
+when,name,built,lock=sys.argv[1:]
 body=open(built,'rb').read()
 if not body.startswith(b'ESZIP'): # compressed with Brotli, which Python can't open
  unpack='import{pipeline}from"node:stream/promises";import{createBrotliDecompress}from"node:zlib";import p from"node:process";await pipeline(p.stdin,createBrotliDecompress(),p.stdout)'
@@ -260,12 +265,10 @@ lock=json.load(open(lock)); locked=set(lock['npm'])
 found={m.group(0).decode() for m in re.finditer(rb'(?:@[a-z0-9._-]+/)?[a-z0-9._-]+@\d+\.\d+\.\d+[\w.+-]*',body)
        if m.start()>3 and int.from_bytes(body[m.start()-4:m.start()],'big')==len(m.group(0))}
 if not found: sys.exit('no package versions could be read in what Supabase built for '+name)
-# The code before this release was built without the lock file, so there only the
-# packages it imports have to be found, in any version.
 imported={s[4:].rpartition('@')[0] for s in lock['specifiers'] if s.startswith('npm:')}
-absent=sorted(imported-{f.rpartition('@')[0] for f in found} if code=='old' else locked-found)
+absent=sorted(imported-{f.rpartition('@')[0] for f in found} if when=='before' else locked-found)
 odd=sorted(found-locked)
-if odd and code=='new': sys.exit(name+' holds package versions that are not in the lock file: '+', '.join(odd))
+if odd and when=='after': sys.exit(name+' holds package versions that are not in the lock file: '+', '.join(odd))
 if absent: sys.exit('some packages could not be found in what Supabase built for '+name+': '+', '.join(absent))
 print(name+': '+str(len(found))+' packages inside, '+(str(len(odd))+' of them not the version in the lock file' if odd else 'each the version in the lock file'))
 PY
@@ -281,34 +284,22 @@ else
   [ "$STATE" = "$BEFORE_STATE" ] || stop 'the database is not what this change was written against; tell Claude'
   echo "Pending: $CHANGE (test plans, usage history, table security and unused rights)."
 fi
-functions_state before $FUNCTIONS || stop 'the functions are not as expected; tell Claude'
-# Asked now as well, so an answer this cannot read stops it before any change.
-# A function that already runs this release, from an earlier run, is not deployed
-# again. So after each deploy below, only the code just sent can answer as new.
-TO_DEPLOY=
+# The deploys below are checked with the list, a function's own answer and the
+# packages inside it. All three are tried now, before any change, so that one
+# that can't be had doesn't turn up halfway. What is live is not judged here,
+# because it is replaced; one that can't run is not read either.
 for name in $FUNCTIONS; do
-  who_answers "$name" '0 2 3 5 10' new old || [ "$CODE" = down ] \
-    || stop "could not tell which code $name runs: asked for its own 405, the last answer was $SAID; tell Claude"
-  case "$CODE" in
-    new)
-      [ -z "$PENDING" ] || stop "$name answers like this release, but the database change that goes first is not there; tell Claude"
-      packages_state "$name" new \
-        || stop "$name already runs this release, but the package versions inside it are not confirmed; tell Claude"
-      echo "$name: already runs this release, so it is only checked." ;;
-    old)
-      packages_state "$name" old || stop "could not read the package versions inside $name; tell Claude"
-      echo "$name: runs the code before this release, and gets the new one."
-      TO_DEPLOY="$TO_DEPLOY $name" ;;
-    down)
-      echo "$name: can't start, and gets the new code."
-      TO_DEPLOY="$TO_DEPLOY $name" ;;
-  esac
+  live_version before "$name"
+  who_answers "$name" '0 2 3 5 10' any \
+    || stop "could not ask $name which version of it answers: its own answer would be 405, the last one was $SAID; tell Claude"
+  echo "$name: asked for its own 405, it answers $SAID."
+  case "$SAID" in 405*) packages_state before "$name" || stop "could not read the package versions inside $name; tell Claude" ;; esac
 done
 
 if [ "$DRY_RUN" = 1 ]; then
   [ -z "$PENDING" ] || echo "[dry run] would apply $CHANGE, then check the database with a read-only query"
-  echo "[dry run] would deploy from main, one at a time:${TO_DEPLOY:- nothing, both functions already run it}"
-  echo '[dry run] would check that each function refuses a request with no sign-in, runs its new code, and holds the package versions in the lock file'
+  echo "[dry run] would send from main, one at a time: $FUNCTIONS"
+  echo '[dry run] would check that each has its sign-in check on, refuses a request with no sign-in, answers from the version just deployed, and holds the package versions in the lock file'
   echo 'DRY RUN FINISHED: nothing was changed.'
   exit 0
 fi
@@ -327,16 +318,14 @@ echo "After: $STATE"
 # One function from start to finish before the next: a fault found in the first
 # leaves the other as it was.
 for name in $FUNCTIONS; do
-  case "$TO_DEPLOY " in *" $name "*)
-    supabase functions deploy "$name" --project-ref "$REF" --use-api </dev/null 2>&1 | tee "$STAGE/deploy.log" \
-      || stop "$name did not deploy; everything before it is in place and checked, and running this again is safe"
-    # The tool only warns when it cannot send one of these.
-    for file in deno.json deno.lock; do
-      grep -qxF "Uploading asset ($name): supabase/functions/$file" "$STAGE/deploy.log" \
-        || stop "$name was deployed without $file, so its package versions are not the reviewed ones; tell Claude before anything else"
-    done ;;
-  esac
-  functions_state after "$name" || stop "$name is not live as reviewed; tell Claude before anything else"
+  supabase functions deploy "$name" --project-ref "$REF" --use-api </dev/null 2>&1 | tee "$STAGE/deploy.log" \
+    || stop "$name did not deploy; everything before it is in place and checked, and running this again is safe"
+  # The tool only warns when it cannot send one of these.
+  for file in deno.json deno.lock; do
+    grep -qxF "Uploading asset ($name): supabase/functions/$file" "$STAGE/deploy.log" \
+      || stop "$name was deployed without $file, so its package versions are not the reviewed ones; tell Claude before anything else"
+  done
+  live_version after "$name"
   rm -f "${STAGE:?}/answer.json"
   STATUS=$(curl -s -o "$STAGE/answer.json" -w '%{http_code}' --max-time 30 -X POST "$URL/functions/v1/$name" \
     -H 'Content-Type: application/json' -d '{}' || true)
@@ -344,10 +333,10 @@ for name in $FUNCTIONS; do
     || stop "$name answered $STATUS to a request with no sign-in (expected 401); tell Claude before anything else"
   echo "$name: refuses a request with no sign-in (401), as it should."
   # Up to two minutes: Supabase may need a moment to switch to it everywhere.
-  who_answers "$name" '0 2 3 5 10 10 15 15 30 30' new \
-    || stop "$name does not run its new code: asked for its own 405, the last answer was $SAID; run this again once, and if it stops here again, tell Claude"
-  echo "$name: runs its new code."
-  packages_state "$name" new \
+  who_answers "$name" '0 2 3 5 10 10 15 15 30 30' "$LISTED" \
+    || stop "version $LISTED of $name does not answer: asked for its own 405, the last answer was $SAID; run this again once, and if it stops here again, tell Claude"
+  echo "$name: version $LISTED answers."
+  packages_state after "$name" \
     || stop "$name passed the checks before this one, but the package versions inside it are not confirmed; tell Claude before anything else"
 done
 echo 'DONE: the database change is in place, and plans and marking run the code on main.'
