@@ -78,8 +78,9 @@ enum WorkExtractor {
         if data.starts(with: Data(#"{\rtf"#.utf8)) {
             // Rich text is the words wrapped in formatting codes. Read as plain
             // text, the codes would be marked as if the student wrote them.
+            let codes = withoutRawPictures(data)
             let words = try? NSAttributedString(
-                data: data,
+                data: codes,
                 options: [.documentType: NSAttributedString.DocumentType.rtf],
                 documentAttributes: nil
             ).string
@@ -91,7 +92,7 @@ enum WorkExtractor {
             // brace or the end. It is refused, and the student is asked to
             // paste the text, rather than being marked for its codes.
             let isRichText = url.pathExtension.lowercased() == "rtf"
-                || (!goesOnAfterFirstGroup(data)
+                || (!goesOnAfterFirstGroup(codes)
                     && (words?.isEmpty == false
                         || plain?.range(of: #"^\{\\rtf[0-9]+\s*([\\{}]|$)"#, options: .regularExpression) != nil))
             string = isRichText ? words : plain
@@ -101,6 +102,41 @@ enum WorkExtractor {
         let cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { throw Failure.empty }
         return cleaned
+    }
+
+    /// A rich-text file can hold a picture byte for byte: `\binN`, one space at
+    /// most, and then N bytes. The system's reader doesn't know that code. It
+    /// takes a brace among those bytes for one of the file's own, and the words
+    /// after the picture are lost. So it gets the file with those bytes left out.
+    private static func withoutRawPictures(_ data: Data) -> Data {
+        let code = Data(#"\bin"#.utf8)
+        guard data.range(of: code) != nil else { return data }
+        return data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Data in
+            var kept = Data(capacity: bytes.count)
+            var position = 0
+            var copied = 0
+            while position < bytes.count {
+                guard bytes[position] == UInt8(ascii: "\\") else { position += 1; continue }
+                let digits = bytes[position...].starts(with: code)
+                    ? bytes[(position + code.count)...].prefix { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
+                    : bytes[position..<position]
+                guard !digits.isEmpty else {
+                    // What follows a backslash goes with it, another one too.
+                    position += 2
+                    continue
+                }
+                kept.append(contentsOf: bytes[copied..<position])
+                kept.append(contentsOf: #"\bin0 "#.utf8)
+                var picture = bytes[digits.endIndex...]
+                if picture.first == UInt8(ascii: " ") { picture = picture.dropFirst() }
+                // More than the file holds means that it was cut short.
+                let length = Int(String(decoding: digits, as: UTF8.self)) ?? bytes.count
+                position = picture.dropFirst(length).startIndex
+                copied = position
+            }
+            kept.append(contentsOf: bytes[copied...])
+            return kept
+        }
     }
 
     /// Whether anything but white space follows the group in braces that `data`

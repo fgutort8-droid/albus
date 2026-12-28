@@ -6,12 +6,16 @@ import Testing
 struct WorkExtractorTests {
 
     private func read(_ contents: String, as name: String) async throws -> String {
+        try await read(Data(contents.utf8), as: name)
+    }
+
+    private func read(_ contents: Data, as name: String) async throws -> String {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("albus-extract-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let file = dir.appendingPathComponent(name)
-        try Data(contents.utf8).write(to: file)
+        try contents.write(to: file)
         return try await WorkExtractor.text(from: .file(file))
     }
 
@@ -26,6 +30,14 @@ struct WorkExtractorTests {
         #expect(try await read(#"{\rtf1\ansi Close it with \} and go on.}"#, as: "essay.txt") == "Close it with } and go on.")
     }
 
+    @Test("the words after a picture kept byte for byte are read too", arguments: ["essay.rtf", "essay.txt"])
+    func rawPicture(name: String) async throws {
+        // Six bytes that look like the file's own braces, and one of them escaped.
+        let picture = Data([0x7D, 0x7B, 0x5C, 0x7B, 0xFF, 0x7D])
+        let start = Data(#"{\rtf1\ansi Before it.{\pict\wmetafile8\bin6 "#.utf8)
+        #expect(try await read(start + picture + Data("} After it.}".utf8), as: name) == "Before it. After it.")
+    }
+
     @Test("a plain-text file is read exactly as written")
     func plainText() async throws {
         let text = "The {tide} turns \\ at dawn.\n\nSecond paragraph, with café and 日本語."
@@ -38,6 +50,8 @@ struct WorkExtractorTests {
         #"{\rtf} and {\rtf1 are both seen. My essay is about the difference."#,
         #"{\rtf1} is the smallest of these files. My essay is about them."#,
         #"{\rtf1\ansi Hello} is one with a single word. My essay is about them."#,
+        #"{\rtf1\ansi A picture starts with \\bin9} and then its bytes. My essay is about them."#,
+        #"{\rtf1\ansi Hi{\pict\bin1 x}} holds a picture of one byte. My essay is about such files."#,
     ])
     func startsLikeRichText(text: String) async throws {
         #expect(try await read(text, as: "essay.md") == text)
@@ -52,7 +66,10 @@ struct WorkExtractorTests {
     }
 
     @Test("a rich-text file cut short can't be read, and its codes aren't marked, whatever its name",
-          arguments: [#"{\rtf1\ansi\deff0 The tide tu"#, #"{\rtf1"#], ["essay.rtf", "essay.txt"])
+          arguments: [#"{\rtf1\ansi\deff0 The tide tu"#, #"{\rtf1"#,
+                      // Inside a picture that needs more bytes than there are.
+                      #"{\rtf1\ansi The tide{\pict\bin9 }}"#, #"{\rtf1\ansi The tide{\pict\bin99999999999999999999 }}"#],
+          ["essay.rtf", "essay.txt"])
     func brokenRichText(contents: String, name: String) async {
         await #expect(throws: WorkExtractor.Failure.unreadable) {
             _ = try await read(contents, as: name)
