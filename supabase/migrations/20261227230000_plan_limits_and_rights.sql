@@ -16,9 +16,10 @@ begin;
 --
 -- Apple's test subscriptions renew every few minutes in the sandbox and every
 -- day in TestFlight, trials included, and each renewal brings its own date. So
--- for a purchase that is really being tested this changes nothing, and one that
--- is not renewed ends within 25 hours. A purchase with no end date still
--- grants nothing. Real purchases keep the date the store gave them.
+-- for a purchase that is really being tested this changes nothing, and any other
+-- ends at most 25 hours after the last event that reported its state. A purchase
+-- with no end date still grants nothing. Real purchases keep the date the store
+-- gave them.
 
 create or replace function public.apply_verified_subscription_state(
   p_original_transaction_id text, p_user_id uuid, p_latest_transaction_id text,

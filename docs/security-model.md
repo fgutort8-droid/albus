@@ -254,11 +254,12 @@ Unknown apps/products and null expiry fail closed.
 Sandbox purchases grant while `app_config.allow_sandbox_subscriptions` is 1,
 because App Review and TestFlight buy with sandbox accounts against the
 production backend. The switch exists only in the database. Sandbox money never
-raises the paid fuse, each sandbox account keeps its 30-day ceiling, and a
-sandbox plan ends 25 hours after its last renewal, which is longer than any
-period Apple's test subscriptions have (20261227230000). The limit is applied as
-each event arrives, so a sandbox plan recorded before that migration keeps the
-date it had until its next event.
+raises the paid fuse, and each sandbox account keeps its 30-day ceiling. Each
+event that reports a sandbox purchase's state gives its plan at most 25 hours
+from the time of that event, which is longer than any period Apple's test
+subscriptions have (20261227230000). A `TRANSFER` reports no state: the plan
+moves and its end date stays. So does the date of a sandbox plan recorded before
+that migration, until the next event that reports its state.
 
 Cancellation keeps access until paid expiry. A `SUBSCRIPTION_PAUSED` event also
 keeps access until paid expiry because it schedules a pause; only the later
@@ -272,13 +273,14 @@ exception: on a new phone it is a new account, and Restore has to be able to
 move an active subscription to it. RevenueCat's restore behaviour therefore
 stays on **Transfer to new App User ID**; "only if there are no active
 subscriptions" would refuse exactly the restore such a student needs. A signed
-`TRANSFER` runs `transfer_subscriptions`: the transactions move and both accounts
-are recomputed. The last 30 days of AI usage are tied to the purchase, so the
-account that receives it counts them, and the one that gave it up keeps counting
-its own. Walking one subscription through several accounts therefore does not
-multiply the weekly markings, the rate limits or the 30-day ceiling. The transfer takes the AI gate's locks in
-the gate's order; `scripts/security-concurrency-local.sh` races restores,
-renewals and AI calls on the same accounts and fails on any deadlock.
+`TRANSFER` runs `transfer_verified_subscriptions`: the transactions move and both
+accounts are recomputed. The last 30 days of AI usage are tied to the purchase,
+so the account that receives it counts them, and the one that gave it up keeps
+counting its own. Walking one subscription through several accounts therefore
+does not multiply the weekly markings, the rate limits or the 30-day ceiling.
+The transfer takes the AI gate's locks in the gate's order;
+`scripts/security-concurrency-local.sh` races restores, renewals and AI calls on
+the same accounts and fails on any deadlock.
 
 Purchase, renewal and refund events record their proceeds in the server-only
 `subscription_revenue` ledger: RevenueCat's price less its tax and commission

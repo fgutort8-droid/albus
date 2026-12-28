@@ -14,8 +14,9 @@ on conflict (key) do update set int_value = 1, updated_at = now()
 returning key, int_value;
 ```
 
-One row showing `1` means it is on, and no new call starts. Calls already under
-way still finish and are still billed, for at most two and a half minutes.
+One row showing `1` means it is on, and no new call is let in. Calls let in
+before that still run and are still billed. Albus waits at most 140 seconds for
+each answer, but Anthropic may finish, and charge for, one it had begun.
 Students keep the plans their phone makes, and marking says Albus is at capacity.
 Run it again with `0` in both places to undo it.
 
