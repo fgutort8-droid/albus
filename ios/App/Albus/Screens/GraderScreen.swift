@@ -315,8 +315,10 @@ struct GraderScreen: View {
                 editingRubric = draft
             }
         }
+        // `.text` lets a rich-text file be picked too. That one isn't read, and
+        // the message says what to use instead, which a greyed-out file can't.
         .fileImporter(isPresented: $importing,
-                      allowedContentTypes: [.pdf, .plainText, .rtf, .text],
+                      allowedContentTypes: [.pdf, .plainText, .text],
                       allowsMultipleSelection: false) { outcome in
             guard case .success(let urls) = outcome, let url = urls.first else { return }
             extract(.file(url), label: url.lastPathComponent)
