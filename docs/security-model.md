@@ -15,11 +15,12 @@ sends Apple's ID token and raw nonce; GoTrue verifies the signature, nonce and
 new phone; its plan returns, while tasks remain on the phone.
 
 The new app never creates anonymous accounts. Existing anonymous accounts keep
-refreshing their sessions and can link Apple in place through manual linking,
-preserving their UUID and content. Production disables anonymous sign-ins after
-testers update; the local stack keeps them enabled for compatibility tests.
-Anonymous users have the `authenticated` database role; `anon` means no signed-in
-user and has no table grants.
+refreshing their sessions and can add Apple in place, preserving their UUID and
+content. The app does that through the ordinary token endpoint, which Supabase's
+"Allow manual linking" switch doesn't cover, so the switch stays off. Production
+disables anonymous sign-ins after testers update; the local stack keeps them
+enabled for compatibility tests. Anonymous users have the `authenticated`
+database role; `anon` means no signed-in user and has no table grants.
 
 Sessions live in the iOS Keychain, but financial and risk controls still apply
 server-side. `requireUser()` validates the bearer token with Supabase Auth.
@@ -27,7 +28,8 @@ Identity comes from the verified JWT; no Edge Function trusts a body `user_id`.
 
 ## 2. Data isolation and the write surface
 
-Every `public` table has RLS enabled. User-owned SELECT/DELETE operations compare
+Every `public` and `private` table has RLS enabled, and no client can enter the
+`private` schema at all. User-owned SELECT/DELETE operations compare
 `(select auth.uid())` with the row owner, and restrictive owner policies remain
 an invariant underneath permissive policies. Reference data is read-only.
 
@@ -35,6 +37,7 @@ Raw access is narrower than the policies:
 
 - `entitlements`, `ai_usage`, subscription, risk, and security-event tables have
   no client grants in either direction.
+- profiles are readable by their owner and written only on the server.
 - assignments are readable and owner-deletable; creation goes through
   `create_assignment_with_plan`.
 - rubrics are readable and owner-deletable; writes go through `upsert_rubric`.
@@ -42,6 +45,9 @@ Raw access is narrower than the policies:
 - remote subtasks are read-only. Remote plan sessions and completion logs are
   outside the client surface because the current app schedules and estimates in
   SwiftData, not those tables.
+- the Edge Functions' own key reads `plans` and records usage through
+  `check_and_record_ai_usage` and `finalize_ai_usage`; it cannot write either
+  table directly.
 
 The three write RPCs derive the owner from `auth.uid()` and run elevated only so
 their base-table grants can stay closed. Their bodies schema-qualify every
@@ -71,17 +77,15 @@ Functions take their Supabase keys from `resolveKey` in `_shared/auth.ts`: a
 hand-set `ALBUS_SUPABASE_*_KEY` override first, then the platform's
 `SUPABASE_SECRET_KEYS` / `SUPABASE_PUBLISHABLE_KEYS` (entry `default`), then the
 single key a local stack injects, and the legacy `service_role` / `anon` JWT
-keys last. The legacy keys stop working at the end of 2026; once the functions
-run this order in production they can be deactivated in the dashboard.
+keys last. The legacy keys were deactivated in production on 6 December 2026.
 
 Each function logs `supabase keys` with the source of both keys as it starts,
-by name only (`override`, `platform`, `local`, `legacy`), never a key value.
-Before deactivating the legacy keys, call each deployed function once and check
-that its log says `platform` for both: an `ALBUS_SUPABASE_*_KEY` override, or
-dashboard keys not named `default`, would leave it on a legacy key. Supabase
-lets deactivated legacy keys be re-activated. Do that first if a function ever
-has to be rolled back to a version from before this order: those versions read
-only the override or the legacy keys, and fail to authenticate without them.
+by name only (`override`, `platform`, `local`, `legacy`), never a key value. In
+production both must say `platform`, or `override` while a key is being
+replaced. Supabase lets deactivated legacy keys be re-activated. Do that first
+if a function ever has to be rolled back to a version from before this order:
+those versions read only the override or the legacy keys, and fail to
+authenticate without them.
 
 Student functions have gateway JWT verification enabled and call `requireUser`
 again. The RevenueCat webhook is the sole no-JWT function because RevenueCat is
@@ -95,8 +99,9 @@ body is cancelled before full allocation.
 User-owned ids are loaded through the caller-scoped client, so RLS decides what
 they resolve to. Breakdown additionally rejects a foreign course/rubric before
 calling Anthropic, avoiding a paid generation that is guaranteed to fail when
-saved. Prompt inputs are fenced and tag-like student text is stripped; output
-is schema-constrained and normalized before persistence.
+saved. What a student wrote is cleaned of invisible characters, fenced, and kept
+from closing its own fence; output is schema-constrained and normalized before
+persistence.
 
 `delete-account` authenticates the caller and loads their Apple identity through
 the admin client. It exchanges a fresh authorization code, compares the Apple
@@ -128,6 +133,12 @@ The order is intentional:
 9. reserve a worst-case cost row;
 10. call Anthropic;
 11. finalize the reservation once with server-derived token cost.
+
+A request Anthropic turned away (any 4xx answer, or "overloaded") used no
+tokens, so it is finalized at zero: it still counts as an attempt, but a run of
+refusals can't use up the day's money. When it isn't known what was used, as
+after a timeout, a lost connection or a server error, the row keeps its whole
+reservation.
 
 The app cannot execute reservation or finalization RPCs. The Edge Function uses
 the service role and passes the id obtained from the verified JWT.
@@ -243,8 +254,12 @@ Unknown apps/products and null expiry fail closed.
 Sandbox purchases grant while `app_config.allow_sandbox_subscriptions` is 1,
 because App Review and TestFlight buy with sandbox accounts against the
 production backend. The switch exists only in the database. Sandbox money never
-raises the paid fuse, each sandbox account keeps its 30-day ceiling, and
-Apple's sandbox subscriptions lapse within hours.
+raises the paid fuse, and each sandbox account keeps its 30-day ceiling. Each
+event that reports a sandbox purchase's state gives its plan at most 25 hours
+from the time of that event, which is longer than any period Apple's test
+subscriptions have (20261227230000). A `TRANSFER` reports no state: the plan
+moves and its end date stays. So does the date of a sandbox plan recorded before
+that migration, until the next event that reports its state.
 
 Cancellation keeps access until paid expiry. A `SUBSCRIPTION_PAUSED` event also
 keeps access until paid expiry because it schedules a pause; only the later
@@ -257,13 +272,15 @@ and its plan with it. An old anonymous account that never added Apple is the
 exception: on a new phone it is a new account, and Restore has to be able to
 move an active subscription to it. RevenueCat's restore behaviour therefore
 stays on **Transfer to new App User ID**; "only if there are no active
-subscriptions" would refuse exactly the restore such a student needs. A signed `TRANSFER` runs `transfer_subscriptions`: the transactions
-move, both accounts are recomputed, and the last 30 days of AI usage move with
-the plan. Every per-account AI limit counts that history, so walking one
-subscription through fresh accounts does not multiply the weekly markings, the
-rate limits or the 30-day ceiling. The transfer takes the AI gate's locks in
-the gate's order; `scripts/security-concurrency-local.sh` races restores,
-renewals and AI calls on the same accounts and fails on any deadlock.
+subscriptions" would refuse exactly the restore such a student needs. A signed
+`TRANSFER` runs `transfer_verified_subscriptions`: the transactions move and both
+accounts are recomputed. The last 30 days of AI usage are tied to the purchase,
+so the account that receives it counts them, and the one that gave it up keeps
+counting its own. Walking one subscription through several accounts therefore
+does not multiply the weekly markings, the rate limits or the 30-day ceiling.
+The transfer takes the AI gate's locks in the gate's order;
+`scripts/security-concurrency-local.sh` races restores, renewals and AI calls on
+the same accounts and fails on any deadlock.
 
 Purchase, renewal and refund events record their proceeds in the server-only
 `subscription_revenue` ledger: RevenueCat's price less its tax and commission
@@ -286,9 +303,7 @@ queued or dead event names its account in a `user_id` column, so account
 cleanup keeps that account. See
 [the payment event runbook](security/financial-security-runbook.md).
 
-App Store products, the webhook secrets and `REVENUECAT_APP_IDS` are not
-configured yet, so the webhook answers 503 and nothing can be bought. The
-removed direct Apple receipt endpoints must not be redeployed.
+The removed direct Apple receipt endpoints must not be redeployed.
 
 ## 7. Retention and operations
 
@@ -305,23 +320,25 @@ products and `app_config` is written to `private.financial_audit`, which refuses
 updates, deletes and truncation and names accounts only by a SHA-256 hash.
 
 Production operators must keep Supabase/GitHub MFA enabled, rotate any exposed
-provider key, review security events and circuit-breaker usage, and test a kill
-switch before launch. Logs must never include request bodies or secrets.
+provider key, and review security events and circuit-breaker usage. Logs must
+never include request bodies or secrets. What to do when something goes wrong,
+including how to stop all AI spending, is in
+[the incident plan](security/incident-runbook.md).
 
 ### Deleting an account
 
 `delete_my_account()` derives the account from `auth.uid()` and deletes its
 `auth.users` row. The following inventory was checked on the disposable local
-stack rebuilt from every migration (CLI 2.98.2, PostgreSQL 17). Its catalog has
-31 application tables, 38 foreign keys reaching `auth.users`, 15 account-like
-columns without a foreign key, and zero Storage buckets. The exact catalog
-queries and output are included in the PR description. This is local evidence;
-production still needs the owner's deployment review.
+stack rebuilt from every migration. There are 33 application tables, 24 in
+`public` and 9 in `private` (see [the database](database.md)), and no Storage
+buckets. This is local evidence; production still needs the owner's deployment
+review.
 
 | Database location | What deletion does |
 |---|---|
 | `public.profiles`, `courses`, `assignments`, `subtasks`, `plan_sessions`, `completion_logs`, `rubrics`, `rubric_items`, `gradings`, `entitlements` | Deleted by owner/parent cascades, including grading feedback and its content hash. |
 | `private.api_rate_windows` | Deleted by owner cascade. |
+| `private.apple_refresh_tokens` | Deleted: taken out when Apple's token is revoked, or by owner cascade. A trigger deletes its Vault secret with it. |
 | `public.ai_usage` | Kept for cost reconciliation; `user_id` becomes null. Failed/reserved rows expire after 30 days; completed rows have no scheduled expiry. |
 | `public.security_events` | Kept without `user_id`; scheduled deletion after 180 days. No student content is allowed. |
 | `public.identity_links` | Kept deliberately with the pseudonymous account UUID and keyed device/network hashes; deleted after 90 days without another observation. This UUID is retained, not replaced with a hash. |
@@ -336,6 +353,7 @@ production still needs the owner's deployment review.
 | `public.curricula`, `course_templates`, `assessment_types`, `rubric_criteria`, `duration_priors`, `plans`, `app_config`, `subscription_products`; `private.ai_model_prices`, `ai_tier_budgets` | Kept shared reference/configuration data; no student ownership. |
 | `auth.users`, `auth.identities`, `auth.sessions`, `auth.one_time_tokens`, `auth.mfa_factors` | Deleted, as are session/factor children and user-owned OAuth/WebAuthn records. |
 | `auth.refresh_tokens` | Deleted through `session_id → auth.sessions`; its text `user_id` has no owner FK. A legacy orphan with no session cannot be proven erased by this SQL RPC. |
+| `auth.audit_log_entries` | Supabase's own sign-in log. Not touched by the deletion, and a line can hold an email address, so the log's database copy stays switched off (§9). |
 | `auth.flow_state` | No FK on `user_id` or `linking_target_id`; the SQL deletion RPC does not clear OAuth/PKCE flow state. The current app uses native ID-token sign-in, but older flows need separate verification. |
 | Storage | No buckets in the rebuilt stack and no app upload path. Storage owner fields have no owner FK; future uploads would require explicit erasure. |
 
@@ -378,9 +396,9 @@ supabase test db --local
 scripts/security-concurrency-local.sh
 ```
 
-The pgTAP suite performs 535 privilege, RLS, plan, rate, risk, cost, replay,
-assignment-status and account-erasure assertions across 13 files, each in a
-rolled-back transaction. The erasure assertions explicitly expose retained
+The pgTAP suite checks privileges, RLS, plans, rates, risk, cost, replay,
+assignment status and account erasure, each file in a rolled-back transaction.
+The erasure assertions explicitly expose retained
 financial UUIDs; see the audit result in §7. The shell test opens twelve
 real Postgres connections for one remaining grading/task/rubric and requires
 exactly one winner in each race. It also races phones reopening tasks against
@@ -388,8 +406,8 @@ new tasks for the last place (one winner in 24), and Stop counting against a
 phone that still holds every task (no freed task comes back). A one-connection
 test cannot prove locking.
 
-Also run Edge unit tests, Swift core tests, and iOS unit tests. CI runs database
-containers only when migrations/security tests change to keep GitHub cost low.
+Also run Edge unit tests, Swift core tests, and iOS unit tests. CI runs all of
+these on every pull request.
 
 ### Security Advisor in CI
 
@@ -426,26 +444,24 @@ set `ALBUS_DB_CONTAINER=supabase_db_albus_advisor` for the isolated audit copy.
 The gate's `--fixture-sql` option is for local tests only and executes the fixture
 and advisor in the same transaction before rollback.
 
-## 9. Explicit blockers before production
+## 9. Settings that live outside this repository
 
-- Rotate the previously exposed Anthropic key and set the dedicated signal
-  pepper.
-- Enable the Apple provider with the bundle ID, disable the Email provider,
-  and keep manual linking enabled; follow [the sign-in runbook](security/sign-in-runbook.md).
-- Set the four `APPLE_*` Edge secrets before deploying account deletion.
-- After testers update, disable anonymous sign-ins in production; leave CAPTCHA off.
-- Configure RevenueCat products, SDK, dual webhook secrets, and product map;
-  verify purchase, renewal, cancellation, expiry, refund, replay, and conflict
-  in Sandbox before enabling Production products.
-- Enable MFA on Supabase, GitHub, Apple, Anthropic, and RevenueCat accounts.
-- ~~Remove temporary Pro grants and old deployed Apple Edge Functions.~~ Done:
-  on 29 Sep 2026 every entitlement row was Free and only `breakdown`, `grade`
-  and `revenuecat-webhook` were deployed, byte-identical to `main`.
-- Apply migrations/functions to production and test the AI emergency stop and
-  budget alerts. The live advisor audit ran on 29 Sep 2026: no table without
-  RLS, no client grant on server-only tables, no function callable by `anon`,
-  and the six client RPCs each pinned to an empty `search_path` and scoped to
-  `auth.uid()`.
-- Deploy the functions that read the new Supabase keys, check their
-  `supabase keys` log lines say `platform`, then deactivate the legacy
-  `anon` / `service_role` keys before they stop working at the end of 2026.
+The code can't show these. They are part of the design all the same, and the
+owner's read-only live check compares most of them with this list.
+
+- **Sign-in** ([runbook](security/sign-in-runbook.md)): Apple on, with the bundle
+  ID; Email off; anonymous sign-ins off once testers have updated; manual
+  linking and CAPTCHA off. Under Audit Logs, "Write audit logs to the database"
+  off.
+- **Branch protection**: as `docs/merge-gate-protection.json` has it
+  ([the merge gate](merge-gate.md)).
+- **Secrets** (§3): all set, the `APPLE_*` ones before account deletion is
+  deployed, and the legacy `anon` / `service_role` keys deactivated.
+- **RevenueCat** (§6): restore behaviour on "Transfer to new App User ID", one
+  webhook with both secrets, and every product mapped to its plan. Purchase,
+  renewal, cancellation, expiry, refund and replay are tried in Sandbox before a
+  product changes.
+- **Anthropic**: one API key, and a monthly limit in the console as the last stop
+  behind the budgets in §4.
+- **Two-step login** on every account that can reach production: Apple, GitHub,
+  Supabase, RevenueCat, Anthropic, PostHog, and the mailboxes that can reset them.

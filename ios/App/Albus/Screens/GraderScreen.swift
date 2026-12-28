@@ -66,11 +66,12 @@ struct GraderScreen: View {
     }
 
     /// Whether the student has begun giving the work: typed or pasted it, or
-    /// is choosing or reading a file or photo of it. A chosen photo counts
-    /// from the moment it is picked (`photo`), not only once it is being read:
-    /// loading it comes first, and a refresh landing then must not hide it.
+    /// is choosing or reading a file or photo of it, or has chosen one that
+    /// couldn't be read. A chosen photo counts from the moment it is picked
+    /// (`photo`): a refresh landing then must not hide it.
     private var workStarted: Bool {
-        !work.isEmpty || extracting || importing || workPhotoPicking || photo != nil
+        !work.text.isEmpty || work.isReading || work.failure != nil
+            || importing || workPhotoPicking || photo != nil
     }
 
     @State private var stage: Stage = .start
@@ -85,17 +86,10 @@ struct GraderScreen: View {
 
     // What is being marked.
     @State private var chosenAssignment: Assignment?
-    @State private var work = ""
-    @State private var sourceLabel: String?
+    @State private var work = WorkInput()
     @State private var importing = false
     @State private var photo: PhotosPickerItem?
     @State private var workPhotoPicking = false
-    @State private var extracting = false
-    @State private var extractionFailure: WorkExtractor.Failure?
-    /// Whether the work that could not be read was a photo or a file, so the
-    /// card reopens the picker it came from: a blank text file and a scanned
-    /// PDF fail the same way a blurred photo does.
-    @State private var extractionWasPhoto = false
 
     // What it is marked against.
     @State private var chosenRubric: Rubric?
@@ -129,10 +123,6 @@ struct GraderScreen: View {
     /// came back to watch it finish.
     @State private var resumedJob = false
 
-    private var wordCount: Int {
-        work.split(whereSeparator: \.isWhitespace).count
-    }
-
     /// What this grading will be called in history.
     ///
     /// The work itself is deliberately never stored, so without a label a list
@@ -141,7 +131,7 @@ struct GraderScreen: View {
     /// photo — and nothing at all for text pasted straight in, which the server
     /// then names for us.
     private var workTitle: String? {
-        chosenAssignment?.title ?? sourceLabel
+        chosenAssignment?.title ?? work.label
     }
 
     /// Blind is the absence of a rubric, however the student got here — they
@@ -205,7 +195,7 @@ struct GraderScreen: View {
     }
 
     private var markingWordCount: Int {
-        resumedJob ? (marking.current?.wordCount ?? 0) : wordCount
+        resumedJob ? (marking.current?.wordCount ?? 0) : work.wordCount
     }
 
     /// How many criterion cards the waiting screen sketches: one per criterion
@@ -298,6 +288,7 @@ struct GraderScreen: View {
         .onChange(of: chosenRubric?.id) { leftOutCriteria = [] }
         .onChange(of: rubricPhoto) { _, item in
             guard let item else { return }
+            rubricPhoto = nil // so that the same photo can be chosen once more
             Task {
                 guard let data = try? await item.loadTransferable(type: Data.self),
                       let image = UIImage(data: data),
@@ -315,19 +306,15 @@ struct GraderScreen: View {
                 editingRubric = draft
             }
         }
+        // `.text` lets a rich-text file be picked too. That one isn't read, and
+        // the message says what to use instead, which a greyed-out file can't.
         .fileImporter(isPresented: $importing,
-                      allowedContentTypes: [.pdf, .plainText, .rtf, .text],
-                      allowsMultipleSelection: false) { outcome in
-            guard case .success(let urls) = outcome, let url = urls.first else { return }
-            extract(.file(url), label: url.lastPathComponent)
-        }
+                      allowedContentTypes: [.pdf, .plainText, .text],
+                      allowsMultipleSelection: false) { work.readFile($0) }
         .onChange(of: photo) { _, item in
             guard let item else { return }
-            Task {
-                guard let data = try? await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data) else { return }
-                extract(.image(image), label: "Photo of your work")
-            }
+            photo = nil // so that the same photo can be chosen once more
+            work.readPhoto { try await item.loadTransferable(type: Data.self) }
         }
     }
 
@@ -465,7 +452,7 @@ struct GraderScreen: View {
         // sees the screen. Saying so is the difference between "already sorted"
         // and "my tap did nothing".
         if let chosen = chosenAssignment {
-            AlbusNote("Marking **\(chosen.title)**. Pick another below to change it.")
+            AlbusNote("Marking ", naming: chosen.title, ". Pick another below to change it.")
         }
 
         if !markableAssignments.isEmpty {
@@ -490,7 +477,7 @@ struct GraderScreen: View {
 
         VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
             SectionHeader(label: "Or paste it") { EmptyView() }
-            TextEditor(text: $work)
+            TextEditor(text: $work.text)
                 .font(Tokens.Typography.body)
                 .frame(minHeight: 160)
                 .scrollContentBackground(.hidden)
@@ -503,25 +490,27 @@ struct GraderScreen: View {
                 }
         }
 
-        if extracting {
+        if work.isReading {
             WorkingLine(text: "Reading it…")
         }
-        if let extractionFailure {
-            ProblemCard(title: extractionFailure.headline,
-                        message: extractionFailure.message(fromPhoto: extractionWasPhoto)) {
-                if extractionWasPhoto {
+        if let unread = work.failure {
+            ProblemCard(title: unread.headline(fromPhoto: work.failedPhoto),
+                        message: unread.message(fromPhoto: work.failedPhoto)) {
+                if work.failedPhoto {
                     CardButton(title: "Choose another photo") { workPhotoPicking = true }
                 } else {
                     CardButton(title: "Choose another file") { importing = true }
                 }
-                CardButton(title: "Paste instead", style: .secondary) { self.extractionFailure = nil }
+                // An older text may still be in the box. Using it is a choice.
+                CardButton(title: work.text.isEmpty ? "Paste instead" : "Keep my text",
+                           style: .secondary) { work.useTheBox() }
             }
         }
-        if let sourceLabel, !work.isEmpty {
-            AlbusNote("Read **\(sourceLabel)** — \(wordCount) words.", isBusy: true)
+        if let label = work.label, !work.text.isEmpty {
+            AlbusNote("Read ", naming: label, " — \(work.wordCount) words.", isBusy: true)
         }
 
-        PrimaryButton(title: "Continue", isEnabled: wordCount > 30) { stage = .rubric }
+        PrimaryButton(title: "Continue", isEnabled: work.canContinue) { stage = .rubric }
     }
 
     /// What the picker offers, and why it is not simply "active work".
@@ -960,7 +949,7 @@ struct GraderScreen: View {
     /// What a failed marking kept: the work and the rubric.
     private var keptSummary: some View {
         VStack(spacing: 0) {
-            keptRow("Work", sourceLabel.map { "\($0) · \(wordCount) words" } ?? "\(wordCount) words")
+            keptRow("Work", work.label.map { "\($0) · \(work.wordCount) words" } ?? "\(work.wordCount) words")
             Divider().overlay(Tokens.Palette.hairline)
             keptRow("Rubric", chosenRubric?.name ?? "None")
         }
@@ -1194,9 +1183,7 @@ struct GraderScreen: View {
     /// not worth the trouble. The work does not survive — that
     /// is the thing being replaced.
     private func reset() {
-        work = ""
-        sourceLabel = nil
-        extractionFailure = nil
+        work.clear()
         result = nil
         failure = nil
         beat = 0
@@ -1206,22 +1193,7 @@ struct GraderScreen: View {
     private func choose(_ assignment: Assignment) {
         chosenAssignment = assignment
         chosenRubric = assignment.rubric
-        sourceLabel = assignment.title
-    }
-
-    private func extract(_ source: WorkExtractor.Source, label: String) {
-        if case .image = source { extractionWasPhoto = true } else { extractionWasPhoto = false }
-        extracting = true
-        extractionFailure = nil
-        Task {
-            do {
-                work = try await WorkExtractor.text(from: source)
-                sourceLabel = label
-            } catch {
-                extractionFailure = (error as? WorkExtractor.Failure) ?? .unreadable
-            }
-            extracting = false
-        }
+        work.label = assignment.title
     }
 
     private func submit() async {
@@ -1237,7 +1209,7 @@ struct GraderScreen: View {
         // student leaves this screen, and finds the result if the answer is
         // lost on the way back.
         let outcome = await marking.mark(
-            work: work,
+            work: work.text,
             rubric: chosenRubric,
             criteria: criteriaToMark,
             assignment: chosenAssignment,
@@ -1253,7 +1225,7 @@ struct GraderScreen: View {
 
         // Dropped once marked: holding an essay in memory behind a visible
         // result serves nobody.
-        if case .marked = outcome { work = "" }
+        if case .marked = outcome { work.text = "" }
         await finish(outcome)
     }
 
@@ -1313,19 +1285,24 @@ extension GradingService.Failure {
 }
 
 extension WorkExtractor.Failure {
-    var headline: String {
+    func headline(fromPhoto: Bool) -> String {
         switch self {
         case .empty: "No words found in this"
-        case .unreadable: "Albus can't open this file"
+        case .unreadable: fromPhoto ? "Albus can't open this photo" : "Albus can't open this file"
         case .tooLarge: "That file is too big to read on the phone"
         }
     }
 
-    /// The photo advice only for a photo: an empty file is not blurred.
+    /// The photo advice only for a photo, and the file advice only for a file:
+    /// an empty file is not blurred, and a photo is not one to swap for a PDF.
     func message(fromPhoto: Bool) -> String {
-        if self == .empty, !fromPhoto {
-            return "Albus found no words in this file. Choose another, or paste the text."
+        switch self {
+        case .empty where !fromPhoto:
+            "Albus found no words in this file. Choose another, or paste the text."
+        case .unreadable where fromPhoto:
+            "It may still be in iCloud. Check your connection and choose it again, or paste the text."
+        default:
+            errorDescription ?? ""
         }
-        return errorDescription ?? ""
     }
 }

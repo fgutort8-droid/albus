@@ -1,7 +1,18 @@
 // _shared/rubric.ts — fetch the rubric a breakdown or a grading is grounded in.
 
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2.112.3";
+import { HttpError } from "./http.ts";
 import type { RubricContext } from "./prompt.ts";
+
+/**
+ * A lookup that failed is not a rubric that isn't there. Carrying on would
+ * spend one of the student's few markings on a reading without the rubric they
+ * attached; stopping here spends nothing.
+ */
+function lookupFailed(what: string): HttpError {
+  console.error(`${what} lookup failed`);
+  return new HttpError(500, "INTERNAL_ERROR");
+}
 
 /** The rubric the student saved and attached to this assignment, if any. */
 export async function loadPersonalRubric(
@@ -16,10 +27,8 @@ export async function loadPersonalRubric(
     .eq("id", rubricId)
     .maybeSingle();
 
-  if (error || !data) {
-    if (error) console.warn("personal rubric lookup failed, continuing generic");
-    return null;
-  }
+  if (error) throw lookupFailed("personal rubric");
+  if (!data) return null;
 
   const criteria = ((data.rubric_items ?? []) as Array<{
     id: string;
@@ -77,12 +86,10 @@ export async function resolveGradingRubric(
     .eq("id", assignmentId)
     .maybeSingle();
 
+  if (error) throw lookupFailed("assignment");
   // No row means RLS refused it or it does not exist. Both are "we have no
   // rubric", and neither is worth distinguishing to the caller.
-  if (error || !data) {
-    if (error) console.warn("assignment lookup failed, grading blind");
-    return { rubric: null, basis: "blind" };
-  }
+  if (!data) return { rubric: null, basis: "blind" };
 
   const personal = await loadPersonalRubric(
     db,

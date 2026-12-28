@@ -517,7 +517,7 @@ Deno.test("normalising strips what costs tokens and keeps what carries meaning",
   assertStringIncludes(out, "It endedin 1991.");
   assert(!out.includes("\r"));
   assert(!out.includes(soft), "soft hyphens are invisible and billed");
-  assert(!/\n\s*12\s*\n/.test(out), "a bare page number is not part of the essay");
+  assert(out.includes("\n12\n"), "alone on its line it can be the answer, not a page number");
   assert(!/\n{3,}/.test(out), "no run of blank lines survives");
 });
 
@@ -537,10 +537,10 @@ Deno.test("normalising a realistic extract is a material saving", () => {
   ].join("\n");
   const raw = Array.from({ length: 20 }, () => page).join("\n");
   const saving = 1 - normaliseWork(raw).length / raw.length;
-  // Measured at 16.7% on this fixture. The threshold sits just under the real
+  // Measured at 14.7% on this fixture. The threshold sits just under the real
   // figure rather than at some round number nobody checked: it is here to catch
   // the normaliser silently stopping, not to be a target.
-  assert(saving > 0.15, `only saved ${(saving * 100).toFixed(1)}%`);
+  assert(saving > 0.14, `only saved ${(saving * 100).toFixed(1)}%`);
 });
 
 Deno.test("the hash changes when what it was marked against changes", async () => {
@@ -722,7 +722,8 @@ const MIRRORED_IN_THE_APP: [string, string, number][] = [
   ["  Leading and trailing  \n\n", "Leading and trailing", 20],
   ["Windows\r\nline\rendings\r\n", "Windows\nline\nendings", 20],
   ["soft\u00ADhyphen", "softhyphen", 10],
-  ["Para one.\n12\nPara two.\n  3  \nPara three.", "Para one.\n\nPara two.\n\nPara three.", 33],
+  // The answers on a maths sheet. They used to go, taken for page numbers.
+  ["1. 6 x 7 =\n42\n2. 9 x 9 =\n  81  \nDone", "1. 6 x 7 =\n42\n2. 9 x 9 =\n81\nDone", 32],
   ["The year\n2024 was\nlong.", "The year\n2024 was\nlong.", 23],
   ["Tabs\t\tand   spaces", "Tabs and spaces", 15],
   ["Line one  \n   Line two", "Line one\nLine two", 17],
@@ -732,7 +733,11 @@ const MIRRORED_IN_THE_APP: [string, string, number][] = [
   ["Emoji \u{1F600} and \u00E9\n\nnext", "Emoji \u{1F600} and \u00E9\n\nnext", 20],
   ["Page\n12345\nfive digits stay", "Page\n12345\nfive digits stay", 27],
   ["Sep\u2028line", "Sep\u2028line", 8],
-  ["\u0085Next line\u0085", "\u0085Next line\u0085", 11],
+  ["Page one\f42\fPage three", "Page one\n42\nPage three", 22],
+  ["\u0085Next line\u0085and\vthis", "Next line\nand\nthis", 18],
+  ["Bell\u0007, NUL\u0000, DEL\u007F, C1\u0081\u009F.", "Bell, NUL, DEL, C1.", 19],
+  ["Turned\u202E round\u2066 and back\u2069.", "Turned round and back.", 22],
+  ["A joiner\u200D and a mark\u200F stay", "A joiner\u200D and a mark\u200F stay", 26],
 ];
 
 Deno.test("normaliseWork still matches the copy the iOS app keeps", () => {
@@ -841,14 +846,69 @@ Deno.test("the total is the chosen criteria's, not the whole rubric's", () => {
   assertEquals(grade.totalMarks, 12);
 });
 
-Deno.test("a whole rubric keeps the cache key it always had", () => {
-  const before = [
-    THREE.name,
-    THREE.criteria.map((c) => `${c.code}:${c.name}:${c.marks}`).join("|"),
-  ].join("\u0000");
-  assertEquals(rubricCacheKey(THREE), before);
-  assertEquals(rubricCacheKey(selectCriteria(THREE, [0, 1, 2])), before);
+Deno.test("marks saved before the key held the rubric's text never come back", () => {
+  const bare = {
+    ...THREE,
+    criteria: THREE.criteria.map((c) => ({ ...c, guidance: null })),
+    body: null,
+  };
+  // The older key, which was the same with the text and without it: marks given
+  // against `THREE` were saved under it, and `bare` is `THREE` with its text
+  // taken out.
+  const older = [THREE.name, THREE.criteria.map((c) => `${c.code}:${c.name}:${c.marks}`).join("|")]
+    .join("\u0000");
+  assert(rubricCacheKey(bare) !== older);
+  assert(rubricCacheKey(THREE) !== older);
+  assertEquals(rubricCacheKey(bare), rubricCacheKey({ ...bare, body: "" }));
   assertEquals(rubricCacheKey(null), "\u0000");
+  // Choosing every criterion is the whole rubric, not a narrowed one.
+  assertEquals(rubricCacheKey(selectCriteria(THREE, [0, 1, 2])), rubricCacheKey(THREE));
+});
+
+Deno.test("correcting the rubric's text makes marking the same work a new question", () => {
+  const key = rubricCacheKey(THREE);
+  const [first, ...rest] = THREE.criteria;
+  assert(rubricCacheKey({ ...THREE, body: "Out of 18. Spelling counts." }) !== key);
+  assert(
+    rubricCacheKey({ ...THREE, criteria: [{ ...first, guidance: "Something else." }, ...rest] }) !==
+      key,
+    "the student who fixed a description would get the old marks back",
+  );
+  assert(
+    rubricCacheKey({ ...BODY_ONLY, body: "Marked out of 40." }) !== rubricCacheKey(BODY_ONLY),
+  );
+});
+
+Deno.test("what the marker writes can be stored, whatever is in it", () => {
+  const long = "a".repeat(1199) + "\u{1F600}";
+  const grade = normaliseGrade({
+    overall_marks: Number.NEGATIVE_INFINITY,
+    total_marks: null,
+    grade_label: "B\u0000+",
+    grade_note: "A clear\u0085 \u202Eargument.",
+    feedback: "Good\u0000 work.\nKeep going.",
+    criteria: [{
+      code: "A",
+      name: "Thesis",
+      marks: 9e15,
+      out_of: 8,
+      comment: long,
+      quote: "\uD83D half",
+      where: null,
+    }],
+    improvements: [{ change: "Cite\u0007 it.", why: "\u0000" }],
+  }, RUBRIC);
+  assertEquals(grade.gradeLabel, "B+");
+  assertEquals(grade.gradeNote, "A clear argument.");
+  assertEquals(grade.feedback, "Good work.\nKeep going.");
+  // An emoji the limit lands on goes whole: half of one cannot be stored.
+  assertEquals(grade.criteria[0].comment, "a".repeat(1199));
+  assertEquals(grade.criteria[0].quote, "\uFFFD half");
+  assertEquals(grade.improvements, [{ change: "Cite it.", why: "" }]);
+  // Not a mark at all, rather than full marks: the column could not hold it.
+  assertEquals(grade.criteria[0].marks, null);
+  assertEquals(grade.overallMarks, null);
+  assert(JSON.stringify(grade).isWellFormed() && !JSON.stringify(grade).includes("\\u0000"));
 });
 
 Deno.test("choosing criteria that differ only in guidance is not the same marking", () => {

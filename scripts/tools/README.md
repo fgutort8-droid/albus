@@ -11,7 +11,7 @@ python3 emit.py          # regenerate StudyTool.swift, then copy it into ios/
 
 A tool's name is the site its tile opens. A tile opens `https://<host>` and
 nothing more specific, so the host has to be one that answers on its own:
-`usgs.gov` and `noisli.com` only answer with `www.`.
+`usgs.gov`, `noisli.com` and `physicsclassroom.com` only answer with `www.`.
 
 A tool's Swift case is derived from its name. To rename a tool without moving
 its case, give it its old ID in `IDS` in `gen.py`, which `emit.py` reads.

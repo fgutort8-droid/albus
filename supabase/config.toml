@@ -28,8 +28,12 @@ refresh_token_reuse_interval = 10
 # refresh. Keep it ON locally to test those accounts linking Apple in place.
 enable_anonymous_sign_ins = true
 
-# Preserve the old anonymous account's id and content when it links Apple.
-enable_manual_linking = true
+# Off here and in production. It opens /user/identities, a way to add or remove
+# a sign-in that the app doesn't use. An old anonymous account that adds Apple
+# keeps its id and content without it: linkIdentityWithIdToken sends the Apple
+# token to /token?grant_type=id_token with link_identity, which GoTrue doesn't
+# put behind this setting. scripts/security/apple-only-signin.py checks both.
+enable_manual_linking = false
 
 # CLI 2.98.2 maps this to GOTRUE_EXTERNAL_EMAIL_ENABLED=false, disabling the
 # email provider, not global signup. Password signup and OTP for both new and
@@ -67,17 +71,31 @@ policy = "per_worker"
 # gateway and then verify the user again in requireUser(). RevenueCat cannot
 # present a user JWT; it authenticates with an Authorization secret plus an
 # HMAC signature over the exact raw body.
+# Each function carries the shared settings and lock file, so the server builds
+# it with the package versions the tests ran with; a deploy script reads them
+# back to be sure (docs/backend.md). A folder's own deno.json is all the
+# Supabase tool looks for by itself.
 [functions.breakdown]
 verify_jwt = true
+import_map = "./functions/deno.json"
+static_files = ["./functions/deno.lock"]
 
 [functions.grade]
 verify_jwt = true
+import_map = "./functions/deno.json"
+static_files = ["./functions/deno.lock"]
 
 [functions.delete-account]
 verify_jwt = true
+import_map = "./functions/deno.json"
+static_files = ["./functions/deno.lock"]
 
 [functions.apple-token]
 verify_jwt = true
+import_map = "./functions/deno.json"
+static_files = ["./functions/deno.lock"]
 
 [functions.revenuecat-webhook]
 verify_jwt = false
+import_map = "./functions/deno.json"
+static_files = ["./functions/deno.lock"]

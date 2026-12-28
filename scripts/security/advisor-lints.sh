@@ -5,18 +5,35 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 exec python3 - "$ROOT" "$@" <<'PYTHON'
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 
 ROOT = Path(sys.argv[1])
 COMMIT = "fccca4b1c4d8b48b8ccd69bd6b30e84adcb92975"
 SHA256 = "d8d558baad3e03832e521c527907fa50a9a172fabd899dd0f5c2504a5a0e9349"
 URL = f"https://raw.githubusercontent.com/supabase/splinter/{COMMIT}/splinter.sql"
+
+
+def pinned_rules():
+    """The pinned file. GitHub's download server is sometimes too busy to
+    answer, or stops halfway (an HTTPException, not an OSError), and this check
+    blocks merges, so ask again before giving up."""
+    for wait in (2, 5, 15, None):
+        try:
+            with urllib.request.urlopen(URL, timeout=30) as response:
+                return response.read()
+        except (OSError, http.client.HTTPException) as error:
+            if wait is None:
+                raise
+            print(f"Splinter download failed ({error}); trying again in {wait} s.", file=sys.stderr)
+            time.sleep(wait)
 
 
 def main():
@@ -49,8 +66,7 @@ def main():
             raise ValueError("Duplicate allowlist entry")
         allowlist[key] = entry["reason"]
 
-    with urllib.request.urlopen(URL, timeout=30) as response:
-        source = response.read()
+    source = pinned_rules()
     if hashlib.sha256(source).hexdigest() != SHA256:
         raise ValueError("Splinter SHA-256 mismatch; no SQL executed")
     sql = source.decode("utf-8")
@@ -102,7 +118,8 @@ def main():
 
 try:
     sys.exit(main())
-except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
+except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, RuntimeError,
+        subprocess.SubprocessError) as error:
     print("ERROR: " + str(error), file=sys.stderr)
     sys.exit(2)
 PYTHON

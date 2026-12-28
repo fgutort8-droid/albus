@@ -84,7 +84,9 @@ final class CapturingURLProtocol: URLProtocol, @unchecked Sendable {
 @Suite("Analytics: what really leaves the phone", .serialized)
 struct AnalyticsOutgoingTests {
 
-    private func waitUntil(_ what: String, timeout: Double = 20,
+    /// Long for a Mac that has just started a simulator and is busy with it. A
+    /// test that passes stops waiting at once.
+    private func waitUntil(_ what: String, timeout: Double = 60,
                            _ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {
@@ -93,15 +95,16 @@ struct AnalyticsOutgoingTests {
         }
     }
 
+    /// Its own for each test. The SDK keeps its queue and its ids on disk by
+    /// token, so the last count of one test could be sent again in the next.
+    private let token = "phc_\(UUID().uuidString)"
+
     private func names(_ events: [[String: Any]]) -> [String] {
         events.compactMap { $0["event"] as? String }
     }
 
-    @Test("only listed events and listed properties are sent, to the EU host, and the switch stops them")
-    func realSDKSendsOnlyWhatIsListed() async throws {
-        SentLog.shared.clear()
-
-        let sink = PostHogSink(isolated: true) { config in
+    private func listeningSink() -> PostHogSink {
+        PostHogSink(isolated: true) { config in
             let session = URLSessionConfiguration.ephemeral
             session.protocolClasses = [CapturingURLProtocol.self]
             config.urlSessionConfiguration = session
@@ -110,9 +113,16 @@ struct AnalyticsOutgoingTests {
             config.flushAt = 1
             config.flushIntervalSeconds = 1
         }
+    }
+
+    @Test("only listed events and listed properties are sent, to the EU host, and the switch stops them")
+    func realSDKSendsOnlyWhatIsListed() async throws {
+        SentLog.shared.clear()
+
+        let sink = listeningSink()
         let defaults = UserDefaults(suiteName: "albus.tests.outgoing.\(UUID().uuidString)")!
         defaults.set(true, forKey: Analytics.noticeSeenKey)
-        let analytics = Analytics(sink: sink, token: "phc_testtoken", allowed: true,
+        let analytics = Analytics(sink: sink, token: token, allowed: true,
                                   defaults: defaults)
         analytics.setSignedIn(true)
         #expect(analytics.isRunning)
@@ -167,10 +177,10 @@ struct AnalyticsOutgoingTests {
         #expect(batches.isEmpty == false)
         #expect(batches.allSatisfy { $0.host == "eu.i.posthog.com" }, "events sent to: \(destinations)")
         #expect(others.allSatisfy {
-            $0.host == "eu-assets.i.posthog.com" && $0.path == "/array/phc_testtoken/config" && $0.body.isEmpty
+            $0.host == "eu-assets.i.posthog.com" && $0.path == "/array/\(token)/config" && $0.body.isEmpty
         }, "other requests: \(destinations)")
         let body = batches.first.flatMap { try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any] }
-        #expect(body?["api_key"] as? String == "phc_testtoken")
+        #expect(body?["api_key"] as? String == token)
 
         // The Settings switch: off, and nothing more is sent, even by a call
         // that goes straight to the SDK.
@@ -188,5 +198,53 @@ struct AnalyticsOutgoingTests {
         sink.flush()
         try await waitUntil("counting to resume") { SentLog.shared.events.count > before }
         #expect(names(SentLog.shared.events).last == "paywall_viewed")
+    }
+
+    /// Three counts, and one thing between each two: a sign-out, with counting
+    /// on or switched off, and then the reset that follows a deleted account.
+    @Test("signing out gives the next student a new id, and tells PostHog nothing", arguments: [true, false])
+    func signingOutSendsNothing(whileCounting: Bool) async throws {
+        SentLog.shared.clear()
+
+        let sink = listeningSink()
+        let defaults = UserDefaults(suiteName: "albus.tests.outgoing.\(UUID().uuidString)")!
+        defaults.set(true, forKey: Analytics.noticeSeenKey)
+        let analytics = Analytics(sink: sink, token: token, allowed: true, defaults: defaults)
+
+        analytics.setSignedIn(true)
+        analytics.record(.paywallViewed)
+        sink.flush()
+        try await waitUntil("the first student's count") { SentLog.shared.events.count == 1 }
+
+        analytics.setAllowed(whileCounting)
+        analytics.setSignedIn(false)
+        // Long enough for a request, had one been started.
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(SentLog.shared.events.count == 1)
+
+        analytics.setAllowed(true)
+        analytics.setSignedIn(true)
+        analytics.record(.paywallViewed)
+        sink.flush()
+        try await waitUntil("the next student's count") { SentLog.shared.events.count == 2 }
+
+        analytics.reset()
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(SentLog.shared.events.count == 2)
+        analytics.record(.paywallViewed)
+        sink.flush()
+        try await waitUntil("the count after a reset") { SentLog.shared.events.count == 3 }
+
+        let sent = SentLog.shared.events
+        let ids = sent.compactMap { $0["distinct_id"] as? String }
+        let sessions = sent.compactMap { ($0["properties"] as? [String: Any])?["$session_id"] as? String }
+        #expect(ids.count == 3 && Set(ids).count == 3, "three students were counted under \(ids)")
+        #expect(sessions.count == 3 && Set(sessions).count == 3, "three students shared the sessions \(sessions)")
+
+        // Counts, and the SDK's own settings file: nothing else, and above all
+        // not the feature-flag request that PostHog's own reset sends.
+        let paths = SentLog.shared.all.map(\.path)
+        #expect(paths.allSatisfy { $0.contains("batch") || $0 == "/array/\(token)/config" },
+                "requests: \(paths)")
     }
 }

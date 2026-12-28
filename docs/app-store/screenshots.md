@@ -28,13 +28,24 @@ retakes them in a few minutes.
 
 ## Size
 
-One set, 6.9-inch, portrait, 1320 × 2868 pixels, no transparency. App Store
-Connect scales it down for smaller iPhones. Use the **iPhone 17 Pro Max**
-simulator (`8B7631E9-1DA0-4933-848E-A643A2F469CD`), whose screenshots are that
-size. Check each file's size before uploading:
+Two sizes, both portrait and without transparency:
+
+- **Listing screenshots: 1206 × 2622.** App Store Connect's required slot,
+  "iPhone with Dynamic Island (medium display)", took that size on 8 December
+  2026 (or 1179 × 2556) and refused 1320 × 2868. Apple uses this one set for
+  every iPhone.
+- **Subscription review screenshots: 1320 × 2868**, as captured.
+
+Capture on the **iPhone 17 Pro Max** simulator
+(`8B7631E9-1DA0-4933-848E-A643A2F469CD`), whose screenshots are 1320 × 2868. For
+the listing, make a smaller copy and check it before uploading:
 
 ```bash
-sips -g pixelWidth -g pixelHeight -g hasAlpha screenshot.png
+cp 1-home.png upload-1-home.png && sips --resampleHeight 2622 upload-1-home.png && sips --cropToHeightWidth 2622 1206 upload-1-home.png
+```
+
+```bash
+sips -g pixelWidth -g pixelHeight -g hasAlpha upload-1-home.png
 ```
 
 ## The set, in order

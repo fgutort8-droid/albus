@@ -7,12 +7,14 @@ system was read or written, no account was made, and no paid AI call was made.
 ## Privacy manifest
 
 `ios/App/Albus/PrivacyInfo.xcprivacy` declares tracking false, no tracking
-domains, nine collected data types (none for tracking), and one
+domains, ten collected data types (none for tracking), and one
 required-reason API: user defaults, reason `CA92.1` (the app's own storage).
-The answers in `app-privacy.md` are the same nine. Until 7 December 2026 it was
+The answers in `app-privacy.md` are the same ten. Until 7 December 2026 it was
 eight, all linked and all App Functionality; PostHog usage counts added a
 second purpose, Analytics, to Product Interaction and one unlinked type, Other
-Usage Data.
+Usage Data. On 27 December Coarse Location and the Analytics purpose on Purchase
+History were added, for the country RevenueCat works out and its dashboard
+(from build 1.0 (9)).
 
 The bundle verifier was run against the latest simulator build (from
 `fix/marking-capacity-message`, which is `main` plus one Swift file):
@@ -85,15 +87,15 @@ Counted from `listing.md` by script, not by eye:
 | Subtitle | 30 | 30 |
 | Promotional text | 118 | 170 |
 | Keywords | 97 | 100 |
-| Description | 2,717 | 4,000 |
-| App Review notes | 2,856 | 4,000 |
-| Subscription descriptions | 37 and 42 | 45 |
+| Description | 3,194 | 4,000 |
+| App Review notes | 3,986 | 4,000 |
+| Subscription descriptions | 37 and 42 | 55 |
 
-Every on-screen label the review notes quote was found in the app's code:
-"See the plans", "Restore purchases", "Manage subscription", "Delete
-account", "Permanently delete account", "No extra rubric", "Albus Grader",
-"Subscribe to", "Restore", and the purchase message "Albus hasn't confirmed
-Plus yet". "Continue with Apple" is Apple's own button
+Counted again on 27 December 2026. Every on-screen label the review notes quote
+was found in the app's code: "See the plans", "Restore purchases", "Manage
+subscription", "Delete account", "Hold to delete", "No extra rubric", "Type or
+paste a rubric", "Mark my work", "Albus Grader", "Subscribe to", "Restore", and
+the purchase message "Albus hasn't confirmed Plus yet". "Continue with Apple" is Apple's own button
 (`SignInWithAppleButton(.continue)`). "Start 3 days free" is built from the
 trial Apple reports (`PaywallScreen.callToAction`), so it shows only once the
 trials exist in App Store Connect.

@@ -1,6 +1,8 @@
 # Database
 
-14 tables in `public`, in four groups.
+24 tables in `public` and 9 in `private`. The four groups below are the ones the
+app's features are built on; [Server-only tables](#server-only-tables) lists the
+rest.
 
 ## Identity
 | Table | Notes |
@@ -14,6 +16,8 @@
 | `assignments` | Title, deadline, estimated minutes, task type. |
 | `subtasks` | The steps a breakdown produced. May cite a rubric criterion. |
 | `plan_sessions` | Scheduler output. `is_fixed` marks classes the scheduler routes around. |
+| `rubrics`, `rubric_items` | The rubrics and mark schemes a student saves, and their criteria. |
+| `gradings` | Marks and feedback, with a one-way fingerprint of the work. Never the work itself. |
 
 ## Curriculum — global reference, read-only to clients
 | Table | Notes |
@@ -22,13 +26,13 @@
 | `course_templates` | IB History HL, etc. |
 | `assessment_types` | IA, Paper 1, EE, DBQ |
 | `rubric_criteria` | Criterion name, marks, **our own paraphrased guidance** |
-| `syllabus_topics` | Ordered topic list |
 | `duration_priors` | Cold-start medians for the local estimator |
 
 ## Calibration and commerce
 | Table | Notes |
 |---|---|
 | `completion_logs` | Estimated vs actual. **No free text, ever.** |
+| `plans` | What Free, Plus and Pro each allow. Read-only to clients. |
 | `entitlements` | Subscription tier. Server-written only. |
 | `ai_usage` | Per-call model and token counts. Server-written only. |
 
@@ -61,3 +65,19 @@ release every active place. Completed tasks and children/results remain intact.
 Both RPCs derive the owner from `auth.uid()`, accept at most 500 entries per
 array, and allow `authenticated` callers only. Neither changes the separate
 weekly AI-plan allowance.
+
+## Server-only tables
+
+No one signed in or out can read or change these directly.
+
+| Table | Notes |
+|---|---|
+| `app_config` | Spending and safety limits, including the AI emergency stop. |
+| `subscription_products` | Which App Store products unlock which plan. |
+| `subscription_transactions`, `subscription_revenue`, `subscription_webhook_events` | What RevenueCat reported: purchases, the money, and the event ids already seen. |
+| `identity_links`, `security_events` | Keyed one-way codes and short records that limit abuse. |
+| `private.financial_inbox`, `private.subscription_transfers` | The payment event queue, and purchases that moved between accounts. |
+| `private.financial_audit` | The log of changes to plans, payments and limits. It refuses edits. |
+| `private.ai_model_prices`, `private.ai_tier_budgets`, `private.api_rate_windows` | AI prices, the ceiling per account, and request counters. |
+| `private.ai_usage_purchases`, `private.ai_usage_apple_ids` | Links that carry AI usage across a restored purchase or a deleted account. |
+| `private.apple_refresh_tokens` | Which Vault secret holds an account's Apple token. |

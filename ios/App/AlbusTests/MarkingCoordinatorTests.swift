@@ -499,7 +499,8 @@ struct ServerLengthTests {
         ("  Leading and trailing  \n\n", "Leading and trailing", 20),
         ("Windows\r\nline\rendings\r\n", "Windows\nline\nendings", 20),
         ("soft\u{00AD}hyphen", "softhyphen", 10),
-        ("Para one.\n12\nPara two.\n  3  \nPara three.", "Para one.\n\nPara two.\n\nPara three.", 33),
+        // The answers on a maths sheet. They used to go, taken for page numbers.
+        ("1. 6 x 7 =\n42\n2. 9 x 9 =\n  81  \nDone", "1. 6 x 7 =\n42\n2. 9 x 9 =\n81\nDone", 32),
         ("The year\n2024 was\nlong.", "The year\n2024 was\nlong.", 23),
         ("Tabs\t\tand   spaces", "Tabs and spaces", 15),
         ("Line one  \n   Line two", "Line one\nLine two", 17),
@@ -509,7 +510,11 @@ struct ServerLengthTests {
         ("Emoji \u{1F600} and \u{00E9}\n\nnext", "Emoji \u{1F600} and \u{00E9}\n\nnext", 20),
         ("Page\n12345\nfive digits stay", "Page\n12345\nfive digits stay", 27),
         ("Sep\u{2028}line", "Sep\u{2028}line", 8),
-        ("\u{0085}Next line\u{0085}", "\u{0085}Next line\u{0085}", 11)
+        ("Page one\u{000C}42\u{000C}Page three", "Page one\n42\nPage three", 22),
+        ("\u{0085}Next line\u{0085}and\u{000B}this", "Next line\nand\nthis", 18),
+        ("Bell\u{0007}, NUL\u{0000}, DEL\u{007F}, C1\u{0081}\u{009F}.", "Bell, NUL, DEL, C1.", 19),
+        ("Turned\u{202E} round\u{2066} and back\u{2069}.", "Turned round and back.", 22),
+        ("A joiner\u{200D} and a mark\u{200F} stay", "A joiner\u{200D} and a mark\u{200F} stay", 26)
     ]
 
     @Test("normalised exactly as the server does it", arguments: 0..<cases.count)
@@ -521,7 +526,7 @@ struct ServerLengthTests {
 
     @Test("the length is taken after the phone's own trim, as sent")
     func lengthOfWhatIsSent() {
-        #expect(GradingService.serverLength(of: "  Para one.\n12\nPara two.  \n") == 20)
+        #expect(GradingService.serverLength(of: "  Para one.\n12\nPara two.  \n") == 22)
         #expect(GradingService.serverLength(of: "Emoji 😀") == 8, "UTF-16 units, as JavaScript counts")
     }
 }

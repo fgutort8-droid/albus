@@ -42,9 +42,10 @@ struct AIPermissionView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                    point("For a plan: the task's title, type, deadline and hours, "
+                    point("For a plan: the task's title, type, deadline, hours and priority, "
+                          + "how long you can study each day, "
                           + "and your notes and rubric if you added them.")
-                    point("For marking: the text of your work, its title and type, "
+                    point("For marking: the text of your work, its title or file name, its type, "
                           + "the rubric with its total marks, and the criteria you chose.")
                     point("Your files and photos stay on your phone. Albus reads them there.")
                 }

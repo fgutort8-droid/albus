@@ -8,11 +8,14 @@
       "Migrations are append-only",
       "Core logic tests",
       "iOS build and tests",
-      "Edge function tests"
+      "Edge function tests",
+      "RLS, quota and concurrency attacks"
     ]
   },
   "enforce_admins": true,
-  "required_pull_request_reviews": null,
+  "required_pull_request_reviews": {
+    "required_approving_review_count": 0
+  },
   "restrictions": null,
   "allow_force_pushes": false,
   "allow_deletions": false

@@ -11,8 +11,13 @@ The "no tracking" claims below were updated for it on 7 December; nothing a
 reviewer is asked to do changed. The build after it, 1.0 (8), adds only the
 removal of other companies' logos from the study tools (26 December): each tool
 is now its name and one line about it. The description and the review notes
-never mentioned the logos, so their text is the same. If anything else is in the
-submitted build, re-check the review notes against it.
+never mentioned the logos, so their text is the same. Build 1.0 (9) changes the
+wording of the AI permission, asks for a PDF or the text when a student picks a
+rich-text file, keeps an older text from being marked in place of a new file that
+is still being read or couldn't be, and mends one tool's address; the review notes
+gained a fuller last sentence about deleting the account (27 December), and nothing
+a reviewer is asked to do changed. If anything else is in the submitted build,
+re-check the review notes against it.
 
 Text in a code block is ready to paste into App Store Connect. Lengths were
 counted, not estimated.
@@ -30,8 +35,9 @@ counted, not estimated.
 | Marketing URL (optional) | `https://albus-app.netlify.app/` | |
 | Licence agreement | Apple's standard one. Do not upload a custom one: the app and the terms page both say Apple's standard licence applies (`AppLinks.swift`, `website/terms/index.html`). | |
 
-The website is live and matches `main` at `2fa6c26` (published 7 December;
-privacy dated 6 December 2026). Publish it again after any website change.
+The website was last published on 7 December 2026. The privacy policy here is
+dated 28 December and the terms 27 December, so publish it again before
+submitting, and after any later change to `website/`.
 
 ## Promotional text
 
@@ -147,8 +153,8 @@ Group display name (English):
 Albus
 ```
 
-Each of the four products needs its own English localisation. The display name
-is limited to 30 characters and the description to 45.
+Each of the four products needs its own English localisation. On 8 December the
+form allowed 35 characters for the display name and 55 for the description.
 
 | Product ID | Display name | Description | Lengths |
 | --- | --- | --- | --- |
@@ -157,8 +163,8 @@ is limited to 30 characters and the description to 45.
 | `com.felipegutierrez.albus.pro.monthly` | `Albus Pro Monthly` | `No task limit, AI plans, 5 markings a week` | 17, 42 |
 | `com.felipegutierrez.albus.pro.annual` | `Albus Pro Yearly` | `No task limit, AI plans, 5 markings a week` | 16, 42 |
 
-The descriptions say "AI plans", not "unlimited AI plans": 45 characters leave
-no room for "within fair use", and the word must not appear without it. This
+The descriptions say "AI plans", not "unlimited AI plans": there is no room for
+"within fair use", and the word must not appear without it. This
 replaces the wording in the owner's steps of September, which said "Unlimited
 AI plans".
 
@@ -177,6 +183,21 @@ Each product has a 3-day free trial as an introductory offer. The paywall says
 "Start 3 days free" only when the App Store reports the offer and the Apple
 Account is eligible (`RevenueCatStore.freeTrial`), so all four offers must
 exist before submission.
+
+Each product also has **Purchase Options**, where Apple lets a buyer pay for
+several people at once unless you switch it off. Choose **Edit** and **No** on
+all four: a plan belongs to one student's account, and neither the app nor the
+terms cover buying for a group.
+
+## Where Albus is offered
+
+Plans and marking come from Anthropic's API, which may be used only in the
+countries on [Anthropic's list](https://platform.claude.com/docs/en/api/supported-regions).
+On 27 December 2026 ten of the App Store's countries and regions were not on it.
+In Pricing and Availability choose specific countries or regions, and leave these
+unticked: Afghanistan, Belarus, China mainland, Hong Kong, Kosovo, Macau,
+Myanmar, Russia, Venezuela and Yemen. Leave "new countries or regions" off too,
+so a new one is added only after a look at the list.
 
 ## App Review information
 
@@ -219,7 +240,7 @@ RESTORE AND MANAGE
 - Terms and Privacy are at the bottom of the plans screen and in Settings > About.
 
 DELETING THE ACCOUNT
-Settings > Delete account, at the bottom. Press and hold Hold to delete. No typing is needed. If the account has no saved Apple token, Apple's confirmation sheet opens before deletion continues. The account and its content are deleted on our server, Sign in with Apple is revoked for Albus, and the phone is cleared. The screen warns that an Apple subscription has to be cancelled separately. Only a one-way code of the Apple sign-in, linked to the last 30 days of AI use, is kept for up to 30 days, so deleting and signing in again cannot reset the free limits. The privacy policy says so.
+Settings > Delete account, at the bottom. Press and hold Hold to delete. No typing is needed. If the account has no saved Apple token, Apple's confirmation sheet opens before deletion continues. The account and its content are deleted on our server, Sign in with Apple is revoked for Albus, and the phone is cleared. The screen warns that an Apple subscription has to be cancelled separately. What stays: payment and AI-cost records, short security records, one-way device codes, and for up to 30 days a one-way code of the Apple sign-in, so deleting and signing in again cannot reset the free limits. The privacy policy lists them.
 
 OTHER THINGS YOU MAY NOTICE
 - Reminders are local notifications. Albus does not use push.
@@ -229,7 +250,7 @@ OTHER THINGS YOU MAY NOTICE
 - The AI models are Anthropic's Claude models, called from our server. Students do not chat with a model: they get a study plan, or feedback on work they submit.
 ```
 
-The notes are 3,944 characters; App Store Connect allows 4,000, so there is
+The notes are 3,986 characters; App Store Connect allows 4,000, so there is
 little room left: cut something before adding anything. The description is
 3,194 of 4,000.
 
@@ -288,7 +309,9 @@ code supports. If the live form words a question differently, answer by the
 | Unrestricted web access | No | Tools open in the browser outside the app. There is no in-app browser. |
 | User-generated content | No | Tasks, rubrics and work are private to the student. Nothing is shared or shown to others. |
 | Social media | No | No feed, profiles, followers or sharing. |
-| Social media switched off for under-13s | Not applicable | There is no social feature. |
+| Social media switched off for under-13s | No | There is no social feature to switch off. |
+| Shared location | No | Albus never asks for the phone's location. |
+| Dating and relationships | No | No contact between people. |
 | Messaging and chat | No | No communication between people. Students do not chat with the AI either: they receive a plan or feedback. |
 | Advertising | No | No ads and no ad SDK. |
 | Profanity or crude humour | None | Reminders are deadpan and contain no profanity (`Corpus*.swift`). |
@@ -314,9 +337,11 @@ Two things the questionnaire cannot settle, for the owner to know:
   model is shown as a refusal (`anthropic.ts`), but nobody has reviewed a
   sample of real output for mature content. No paid model call was made for
   this document.
-- The sign-in screen says students must be 13 or older, and under 16 need a
-  parent's or guardian's agreement. The rating Apple derives from these answers
-  will probably be lower than 13. The rating does not enforce the terms.
+- The sign-in screen and the terms say students must be 13 or older, and under
+  16 need a parent's or guardian's agreement. The rating Apple works out from
+  these answers is lower, and Apple asks for a higher one when an app's own
+  terms set a higher age. So on the last step choose **Override to Higher Age
+  Rating** and **13+**. It applies in every country.
 
 Do not choose the Kids category.
 
@@ -339,5 +364,5 @@ Do not choose the Kids category.
   because Albus had no permission to use them (guideline 5.2.1). Two sets of
   tests guard against one coming back; `scripts/tools/README.md` says what each
   covers.
-- Trader status under the EU's Digital Services Act is the owner's open
-  decision and is not answered here.
+- Trader status under the EU's Digital Services Act is the account holder's to
+  answer in App Store Connect, and is not settled here.

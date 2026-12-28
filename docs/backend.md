@@ -56,13 +56,37 @@ off the unused `pg_graphql`. It stops unless that is the only change the
 project lacks, and afterwards checks with a read-only query that GraphQL is off
 and that students can still read the plans and call their own functions.
 
+Each later deploy has a script of its own in `scripts/`, run by the owner. A
+deploy sends only what a function's settings name, so every function in
+`supabase/config.toml` names the shared `deno.json` and `deno.lock`, which give
+the server the package versions the tests ran with. Sending them doesn't prove
+the server used them, so from `scripts/deploy-release-2026-12-27.sh` on, a deploy
+script also reads the versions back from what the server built. It updates one
+function at a time and goes on only when the version Supabase lists for it is
+the one that answers (each answer names its own in `X-Function-Version`) and
+holds exactly the packages in the lock file. It stops if either file was not
+sent, and `scripts/check-dependency-controls.py` fails a pull request that drops
+them.
+
+Wherever that script stopped, it can be run again: it makes the database change
+once, and replaces both functions every time, whatever is live. Since 14 December
+2026 Supabase [keeps a version](https://supabase.com/changelog/edge-functions-skip-unchanged-deploys)
+when the same files are sent again, also one that it built wrongly from them. So
+each run adds a comment line of its own to the end of each `index.ts` it sends,
+and the version Supabase lists has to go up. Name one function per
+`supabase functions deploy`: when 2.x sends several together, a later return to
+older code [can be skipped](https://github.com/supabase/cli/issues/8232) without
+a word.
+
 ## Accounts
 
 Students sign in first with native Sign in with Apple. GoTrue verifies the ID
 token and nonce against the bundle ID. Email/password sign-in and email OTP are
-disabled. Old anonymous sessions still refresh and link Apple in place through
-manual linking, keeping the same account UUID. A new phone signs in to the same
-account and plan; tasks stay on the phone. Production turns anonymous sign-ins
+disabled. Old anonymous sessions still refresh and can add Apple in place,
+keeping the same account UUID. That goes to the ordinary sign-in endpoint
+(`/token`, with `link_identity`); "Allow manual linking" only opens
+`/user/identities`, so it stays off. A new phone signs in to the same account and
+plan; tasks stay on the phone. Production turns anonymous sign-ins
 off after testers update, while local stacks keep them on for compatibility
 tests. The app has no CAPTCHA; Apple's ID-token grant is exempt from it.
 
@@ -273,8 +297,8 @@ The database independently enforces the important facts:
 
 - **Only configured Albus app ids are accepted.** A valid RevenueCat signature
   from another app in the same provider project still grants nothing.
-- **Only allowlisted product ids grant a tier.** The mapping is server-only and
-  currently empty, so an unconfigured payment system grants nothing.
+- **Only allowlisted product ids grant a tier.** The mapping is server-only, and
+  a product that is not in it grants nothing.
 - **Sandbox purchases grant nothing** in both the Edge Function and SQL unless
   an explicit test-project switch is enabled.
 - **Event ids and times are persisted.** Replays and older events are ignored;
@@ -295,8 +319,9 @@ lives outside the repo:
 2. RevenueCat: connect the app. The client logs in with the Supabase user id,
    lowercased. Leave restore behaviour on the default, **Transfer to new App
    User ID** for legacy-account restores. New Apple sign-ins recover the same
-   account on a new phone. If a signed transfer does occur, `transfer_subscriptions`
-   still moves the plan and its usage history.
+   account on a new phone. If a signed transfer does occur,
+   `transfer_verified_subscriptions` still moves the plan, and the usage tied to
+   it counts for the new holder.
 3. RevenueCat → Integrations → Webhooks: point at
    `https://<project>.functions.supabase.co/revenuecat-webhook`; configure both
    `REVENUECAT_WEBHOOK_SECRET` (the Authorization header) and
@@ -318,10 +343,17 @@ They must not be redeployed.
 
 `check_and_record_ai_usage` takes the global advisory lock and then a per-user
 lock before reserving **ahead of the model call**. A failed result gives the
-student's allowance back but remains an attempt and a conservative cost
-reservation. That is what prevents deliberately malformed/rejected generations
-from becoming an unlimited provider bill. Finalization is one-way and token cost
-is derived from a server-owned model-price table.
+student's allowance back but remains an attempt, at the cost the provider
+reported, or at its whole reservation when the cost is not known. A request the
+provider turned away before a model ran is recorded with no tokens. That is what
+prevents deliberately malformed/rejected generations from becoming an unlimited
+provider bill. Finalization is one-way and token cost is derived from a
+server-owned model-price table.
+
+A plan's request has a known largest size: the title, the notes and the rubric
+are each cut to a number of tokens (`clipToTokens`, with the limits in
+`prompt.ts`), and the reservation pays for all of it. Marking reads the whole
+submission, under a larger reservation of its own.
 
 An outer request gate (30/minute, 180/hour) runs immediately after JWT
 verification, before body parsing and security telemetry. It also bounds callers
@@ -347,8 +379,9 @@ idempotency, retrying a timed-out request could turn one reserved call into
 several billed generations. An explicit app retry receives a fresh reservation
 and therefore re-enters every entitlement, rate, risk, and monetary check.
 Launch ceilings are US$1 Free, US$3 Plus and US$6 Pro per rolling 30 days;
-the client cannot read or write them. A restore moves the last 30 days of usage
-with the subscription, so a fresh account does not bring fresh ceilings.
+the client cannot read or write them. The last 30 days of usage are tied to the
+subscription they were paid with, so whoever restores it counts them too, and a
+fresh account does not bring fresh ceilings.
 
 Above them sit two project-wide fuses, one for free accounts and one for paying
 accounts, each allowing 100 calls/hour and counting finished calls at their

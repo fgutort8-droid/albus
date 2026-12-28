@@ -3,6 +3,9 @@ import SwiftData
 import Testing
 @testable import Albus
 
+/// Every test that calls `AccountLocalData.erase` is here. It clears the one
+/// cache the whole app shares, and these run one at a time, so none can clear
+/// what another is watching.
 @MainActor
 @Suite("Local data lifecycle", .serialized)
 struct LocalDataLifecycleTests {
@@ -26,7 +29,7 @@ struct LocalDataLifecycleTests {
     }
 
     @Test("confirmed account cleanup includes its quarantined store copies")
-    func quarantineCleanup() throws {
+    func quarantineCleanup() async throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("albus-recovery-test-\(UUID())")
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -41,9 +44,39 @@ struct LocalDataLifecycleTests {
         let unrelated = dir.appendingPathComponent("unrelated.store.corrupt-2026-09-25T10-00-00Z")
         try Data("Unrelated fixture".utf8).write(to: unrelated)
         let defaults = UserDefaults(suiteName: "albus.recovery.test.\(UUID())")!
+        // The app's session clears this cache once, when it is first used.
+        _ = Backend.patientSession
+        // What the system's cache file can hold: the answer to a request.
+        let answer = "Synthetic private data \(UUID().uuidString)"
+        let request = URLRequest(url: URL(string: "https://unit.invalid/answer")!)
+        URLCache.shared.storeCachedResponse(
+            CachedURLResponse(response: HTTPURLResponse(url: request.url!, statusCode: 200,
+                                                        httpVersion: "HTTP/1.1", headerFields: nil)!,
+                              data: Data(answer.utf8)),
+            for: request)
+        #expect(try await cachesFolder(comesToHold: answer, true),
+                "nothing was stored, so nothing can be shown to go")
         try AccountLocalData.erase(context: context, preferences: Preferences(defaults: defaults), defaults: defaults)
         #expect(copies.allSatisfy { !fm.fileExists(atPath: $0.path) })
         #expect(fm.fileExists(atPath: unrelated.path))
+        #expect(try await cachesFolder(comesToHold: answer, false))
+    }
+
+    /// Waits for the app's caches folder to hold `text`, or to stop holding it.
+    /// The files are read rather than the cache asked: the system stores and
+    /// clears a moment later, and asking can put back what is being cleared.
+    private func cachesFolder(comesToHold text: String, _ expected: Bool) async throws -> Bool {
+        for _ in 0..<100 {
+            if cachesFolderHolds(text) == expected { return true }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
+    private func cachesFolderHolds(_ text: String) -> Bool {
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL]
+        return (files ?? []).contains { (try? Data(contentsOf: $0))?.range(of: Data(text.utf8)) != nil }
     }
 
     @Test("offline receipt retries without dropping a concurrently recorded deletion")
@@ -179,4 +212,35 @@ struct LocalDataLifecycleTests {
         #expect(originals.allSatisfy { !fm.fileExists(atPath: $0.path) })
     }
 
+    @Test("local cleanup removes saved and unsaved work and restarts onboarding")
+    func localCleanup() throws {
+        let container = try ModelContainer(for: AlbusSchema.schema,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        SeedData.populate(context)
+        let rubric = Rubric(name: "Private rubric", body: "Student instructions")
+        context.insert(rubric)
+        context.insert(RubricItem(name: "Evidence", ordinal: 0, rubric: rubric))
+        context.insert(Grading(model: "test", inputChars: 100, feedback: "Student feedback"))
+        context.insert(CompletionRecord(subjectCode: nil, taskType: "essay", estimatedMinutes: 30, actualMinutes: 25))
+        try context.save()
+        context.insert(Rubric(name: "Unsaved private rubric"))
+        let name = "albus.cleanup.test.\(UUID())"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let preferences = Preferences(defaults: defaults)
+        preferences.name = "A student"
+        preferences.markOnboarded()
+        #expect(try context.fetchCount(FetchDescriptor<Assignment>()) > 0)
+        try AccountLocalData.erase(context: context, preferences: preferences, defaults: defaults)
+        #expect(try context.fetchCount(FetchDescriptor<Assignment>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<Course>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<Subtask>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<PlanSessionRecord>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<CompletionRecord>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<Rubric>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<RubricItem>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<Grading>()) == 0)
+        #expect(!preferences.hasOnboarded && preferences.name.isEmpty)
+    }
 }

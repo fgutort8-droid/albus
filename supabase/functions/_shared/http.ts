@@ -7,14 +7,37 @@ export class HttpError extends Error {
 }
 
 /** The iOS app is a native client, so no browser origin needs allowing. */
-const BASE_HEADERS = { "Content-Type": "application/json" } as const;
+const BASE_HEADERS = {
+  "Content-Type": "application/json",
+  "X-Content-Type-Options": "nosniff",
+  // Every answer is one student's own: their plan, their marks. No copy of it
+  // is to be kept on the way to the phone, or in a cache file on it.
+  "Cache-Control": "no-store",
+} as const;
+
+/**
+ * Which deployed version of the function answers. Supabase puts its number at
+ * the end of DENO_DEPLOYMENT_ID; a local server has none. The deploy script
+ * compares it with the version Supabase lists, so that an older one that still
+ * answers is not taken for the one just deployed.
+ */
+function versionHeader(): Record<string, string> {
+  const version = Deno.env.get("DENO_DEPLOYMENT_ID")?.match(/_(\d+)$/)?.[1];
+  return version ? { "X-Function-Version": version } : {};
+}
 
 export function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: BASE_HEADERS });
+  const headers = { ...BASE_HEADERS, ...versionHeader() };
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 export function errorResponse(e: unknown): Response {
   if (e instanceof HttpError) {
+    if (e.code === "MISCONFIGURED") {
+      // Names one of our settings: for our log, not for whoever is asking.
+      console.error("misconfigured:", e.message);
+      return jsonResponse({ error: "INTERNAL_ERROR" }, 500);
+    }
     return jsonResponse({ error: e.code, message: e.message }, e.status);
   }
   // Keep arbitrary error details out of both client responses and logs.

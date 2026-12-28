@@ -47,6 +47,40 @@ PYTHON
   echo "PASS: $label (gate exit 1; fixture rolled back)"
 }
 
+# The download, with a double for the network and no waiting: an answer that
+# breaks off while it is read and one refused are asked for again, a file other
+# than the pinned one is never run, and four failures in a row end in an error,
+# not a crash.
+mkdir "$TEST_DIR/double"
+cat > "$TEST_DIR/double/sitecustomize.py" <<'PYTHON'
+import http.client, io, os, time, urllib.error, urllib.request
+answers = iter(os.environ["ALBUS_TEST_ANSWERS"].split())
+class CutShort(io.BytesIO):
+    def read(self, *_):
+        raise http.client.IncompleteRead(b"part of it")
+def urlopen(url, timeout):
+    answer = next(answers)
+    if answer == "cut":  # accepted and opened, as in real life: it breaks off later
+        return CutShort()
+    if answer == "busy":
+        raise urllib.error.HTTPError(url, 503, "Service Unavailable", {}, None)
+    return io.BytesIO(b"select 'another file';")
+urllib.request.urlopen, time.sleep = urlopen, lambda seconds: None
+PYTHON
+for answers in 'cut busy other' 'cut cut cut cut' 'busy busy busy busy'; do
+  status=0
+  PYTHONPATH="$TEST_DIR/double" ALBUS_TEST_ANSWERS=$answers run_gate || status=$?
+  asked_again=$(grep -c 'Splinter download failed' "$TEST_DIR/output" || true)
+  case "$answers" in
+    *other) wanted='ERROR: Splinter SHA-256 mismatch; no SQL executed'; again=2 ;;
+    cut*) wanted='ERROR: IncompleteRead'; again=3 ;;
+    *) wanted='ERROR: HTTP Error 503'; again=3 ;;
+  esac
+  [ "$status" = 2 ] && [ "$asked_again" = "$again" ] && grep -q "^$wanted" "$TEST_DIR/output" \
+    || { cat "$TEST_DIR/output"; fail "download answered '$answers': expected '$wanted' after asking again $again times"; }
+done
+echo 'PASS: a download that breaks off is asked for again, and only the pinned file is run (gate exit 2 otherwise)'
+
 run_gate || { cat "$TEST_DIR/output"; fail 'baseline must pass before planting faults'; }
 echo 'PASS: clean baseline (gate exit 0)'
 

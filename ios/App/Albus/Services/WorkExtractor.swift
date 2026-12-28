@@ -67,17 +67,27 @@ enum WorkExtractor {
             return try await text(fromPDF: url)
         }
 
-        // Plain text, markdown, rtf-as-text and anything else that is really
-        // just characters. Word and Pages files are zip containers and are not
-        // handled — the student is told to export or paste rather than being
-        // given a page of XML to look at.
+        // Plain text, markdown and anything else that is really just characters.
+        // Word and Pages files are zip containers and are not handled — the
+        // student is told to export or paste rather than being given a page of
+        // XML to look at.
         guard let data = try? Data(contentsOf: url),
               let string = String(data: data, encoding: .utf8)
                         ?? String(data: data, encoding: .isoLatin1)
         else { throw Failure.unreadable }
 
-        let cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Some programs put a byte-order mark before a text, or a zero or another
+        // control code after it. None of them is a word of the student's.
+        let padding = CharacterSet(charactersIn: "\0"..."\u{1F}").union(["\u{FEFF}"])
+        let cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines.union(padding))
         guard !cleaned.isEmpty else { throw Failure.empty }
+
+        // Rich text is the words wrapped in formatting codes and picture data,
+        // and all of it would be marked as if the student wrote it. The system's
+        // reader takes the codes away, but footnotes too, without saying so. So
+        // the student is asked for the text, a PDF or a plain-text file. Every
+        // rich-text file starts with this code, whatever it is called.
+        guard !cleaned.hasPrefix(#"{\rtf"#) else { throw Failure.unreadable }
         return cleaned
     }
 

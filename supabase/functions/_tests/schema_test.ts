@@ -165,3 +165,21 @@ Deno.test("bounded splitting preserves the original prefix and later validation"
     steps: [{ title: "Long task", estimated_minutes: 2501 }, { title: "", estimated_minutes: 30 }],
   }, 3000), InvalidPlanError);
 });
+
+Deno.test("a plan's text can be stored, whatever the model put in it", () => {
+  const plan = validateAndNormalise(
+    {
+      steps: [{
+        title: "a".repeat(199) + "\u{1F600}",
+        guidance: "Read\u0000 it.\nThen \u202Estop.",
+        estimated_minutes: 30,
+        rubric_criterion_code: "A".repeat(500),
+        tool_need: null,
+      }],
+    },
+    30,
+  );
+  assertEquals(plan.steps[0].title, "a".repeat(199));
+  assertEquals(plan.steps[0].guidance, "Read it.\nThen stop.");
+  assertEquals(plan.steps[0].rubric_criterion_code, "A".repeat(24));
+});

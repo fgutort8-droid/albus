@@ -85,9 +85,19 @@ enum Backend {
         )
     }
 
-    /// A session that waits as long as a grading actually takes.
-    private static let patientSession: URLSession = {
-        let configuration = URLSessionConfiguration.default
+    /// What every request to Supabase goes through. It waits as long as a
+    /// grading actually takes, and writes nothing down.
+    ///
+    /// The default configuration keeps a cache file on the phone, holding each
+    /// answer and the request that fetched it. Everything Albus sends or gets
+    /// back is the student's own, so none of it is kept there: what the app
+    /// needs again is in its own store, and the sign-in is in the Keychain.
+    static let patientSession: URLSession = {
+        // Builds before 9 kept a cache file. With the cache off, nothing would
+        // ever push the old answers out of it.
+        URLCache.shared.removeAllCachedResponses()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
         configuration.timeoutIntervalForRequest = 180
         configuration.timeoutIntervalForResource = 240
         return URLSession(configuration: configuration)

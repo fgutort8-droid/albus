@@ -75,7 +75,7 @@ pull request, rated P1. It was right.
 It now runs on **`pull_request_target`**, where GitHub takes the workflow from
 the base branch and the checkout is pinned to `github.event.pull_request.base.sha`.
 Neither can be altered except by a merge into `main`, and a merge needs the
-gate.
+gate: branch protection also requires a pull request (see "Switching it on").
 
 `pull_request_target` is normally the dangerous trigger, because it runs with a
 privileged token — a workflow that checks out and executes pull request content
@@ -123,7 +123,7 @@ CI, and a human reading the diff, still decide.
 
 The workflow reports a check. Only **branch protection** makes a failing check
 block a merge. One command, run by the repo owner, after this has merged to
-`main`:
+`main`, and again whenever `docs/merge-gate-protection.json` changes:
 
 ```bash
 gh api -X PUT repos/fgutort8-droid/albus/branches/main/protection \
@@ -133,13 +133,16 @@ gh api -X PUT repos/fgutort8-droid/albus/branches/main/protection \
 `enforce_admins` is `true` in that file on purpose: the rule is "from anyone",
 and the owner is an admin. Without it, an admin merge slips straight past.
 
-That file also makes the six CI checks required, not just this gate — merging
+That file also makes the seven CI checks required, not just this gate — merging
 red CI was possible until now — and forbids force-pushing or deleting `main`.
+The seventh, "RLS, quota and concurrency attacks", was added on 28 December
+2026, once its workflow ran on every pull request.
 
-It deliberately does **not** require an approving review. GitHub does not let
-anyone approve their own pull request, and Albus has one human, so requiring a
-review would mean nothing could ever merge. The gate is the control here;
-review-count rules are for teams.
+It requires a pull request, so nothing is pushed straight to `main`, by a person
+or by an app connected to the repository. It deliberately does **not** require an
+approving review (the count is 0). GitHub does not let anyone approve their own
+pull request, and Albus has one human, so requiring a review would mean nothing
+could ever merge. The gate is the control here; review-count rules are for teams.
 `strict` is `false`, so a pull request does not have to be rebased every time
 `main` moves; the gate is about review quality, not branch freshness.
 
@@ -162,7 +165,7 @@ To check what is in force:
 
 ```bash
 gh api repos/fgutort8-droid/albus/branches/main/protection \
-  --jq '{checks: .required_status_checks.contexts, admins: .enforce_admins.enabled}'
+  --jq '{checks: .required_status_checks.contexts, admins: .enforce_admins.enabled, pull_request: (.required_pull_request_reviews != null)}'
 ```
 
 To lift it (needs the same admin rights):

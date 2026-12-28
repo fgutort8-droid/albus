@@ -164,8 +164,11 @@ select throws_ok(
   'Q0006', 'ALLOWANCE_WEEKLY',
   'so restoring into a fresh account does not reset the week''s markings');
 select is((select count(*)::integer from public.ai_usage
-            where user_id = 'd1000000-0000-4000-8000-000000000001'), 1,
-          'history older than every limit stays behind');
+            where user_id = 'd1000000-0000-4000-8000-000000000001'), 6,
+          'the old install keeps its own history');
+select is(private.ai_account_cost('d1000000-0000-4000-8000-000000000001', interval '30 days'),
+          500000::bigint,
+          'and still counts it, so giving a plan away does not start its limits again');
 select is(public.transfer_subscriptions(
   array['d1000000-0000-4000-8000-000000000001']::uuid[],
   'd1000000-0000-4000-8000-000000000002', 'evt-transfer-1', now() + interval '2 seconds'),
@@ -188,8 +191,8 @@ select is(public.transfer_subscriptions(
 select is(public.effective_tier('d1000000-0000-4000-8000-000000000002'), 'pro',
           'and moves nothing');
 
--- A transfer can also name accounts that never held the purchase. Only the
--- account that gives up a plan gives up its history.
+-- A transfer can also name accounts that never held the purchase. Nobody's
+-- history moves: whoever holds the plan counts what it was used for.
 select pg_temp.student('d1000000-0000-4000-8000-000000000006');
 select pg_temp.spent('d1000000-0000-4000-8000-000000000005', 'free', 1, 3000);
 -- This is a later transfer than evt-transfer-1 (now()+2 seconds).
@@ -202,8 +205,11 @@ select is((select count(*)::integer from public.ai_usage
             where user_id = 'd1000000-0000-4000-8000-000000000005'), 1,
           'and that account keeps its own history');
 select is((select count(*)::integer from public.ai_usage
-            where user_id = 'd1000000-0000-4000-8000-000000000006'), 5,
-          'while the history of the plan moves with it');
+            where user_id = 'd1000000-0000-4000-8000-000000000006'), 0,
+          'and none of it is handed to the new one');
+select is(private.ai_account_cost('d1000000-0000-4000-8000-000000000006', interval '30 days'),
+          500000::bigint,
+          'which counts what the plan was used for, once, and nothing else');
 
 -- -------------------------------------------------------------------------
 -- Who may call what.

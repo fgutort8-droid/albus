@@ -24,6 +24,7 @@ import {
 } from "../_shared/prompt.ts";
 import { InvalidPlanError, validateAndNormalise } from "../_shared/breakdown_schema.ts";
 import { normaliseTaskType } from "../_shared/task_type.ts";
+import { cleanText } from "../_shared/text.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -43,7 +44,7 @@ const PRIORITIES = new Set(["low", "normal", "high"]);
 
 /** Everything here is attacker-controlled. Validate before it reaches the model. */
 function parseBody(body: RequestBody) {
-  const title = typeof body.title === "string" ? body.title.trim() : "";
+  const title = typeof body.title === "string" ? cleanText(body.title).trim() : "";
   if (title.length < 2 || title.length > 200) {
     throw new HttpError(422, "INVALID_TITLE", "Title must be 2–200 characters.");
   }
@@ -53,13 +54,21 @@ function parseBody(body: RequestBody) {
   const requestedType = typeof body.task_type === "string" ? body.task_type : "other";
   const taskType = normaliseTaskType(requestedType);
   if (taskType === null) {
-    throw new HttpError(422, "INVALID_TASK_TYPE", `Unknown task type: ${requestedType}`);
+    throw new HttpError(422, "INVALID_TASK_TYPE", "That task type isn't supported.");
   }
 
   const deadlineRaw = typeof body.deadline === "string" ? body.deadline : "";
   const deadlineMs = Date.parse(deadlineRaw);
   if (!Number.isFinite(deadlineMs)) {
     throw new HttpError(422, "INVALID_DEADLINE", "Deadline must be an ISO-8601 timestamp.");
+  }
+  // Postgres can't read the years JavaScript writes with a sign, before 1 and
+  // after 9999. Found out when the plan is saved, that is after paying for it.
+  // Any other date stands, however far off: the app takes a task away when its
+  // plan is refused here, and its date picker has no last year.
+  const year = new Date(deadlineMs).getUTCFullYear();
+  if (year < 1 || year > 9999) {
+    throw new HttpError(422, "INVALID_DEADLINE", "That date is too far away. Check the year.");
   }
 
   const minutes = Number(body.estimated_minutes);
@@ -80,7 +89,7 @@ function parseBody(body: RequestBody) {
     courseId: uuid(body.course_id),
     // Dropped rather than rejected when malformed: an unrecognised code costs
     // the student their grounding, which is a worse plan, not a failed one.
-    notes: typeof body.notes === "string" ? body.notes.slice(0, 2000) : null,
+    notes: typeof body.notes === "string" ? cleanText(body.notes, 2000) : null,
     // Bounded, not trusted. It only sizes a sitting, so a hostile value costs
     // the sender their own plan's shape and nothing else — but an unbounded
     // number here would reach the prompt as text.
