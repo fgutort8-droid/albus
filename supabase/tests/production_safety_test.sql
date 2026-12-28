@@ -184,9 +184,9 @@ select is(
 select ok(
   not exists (
     select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
-     where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity
+     where n.nspname in ('public', 'private') and c.relkind in ('r', 'p') and not c.relrowsecurity
   ),
-  'every public table has RLS enabled'
+  'every public and private table has RLS enabled'
 );
 select ok(
   not exists (
