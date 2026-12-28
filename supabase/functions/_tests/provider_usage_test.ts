@@ -1,5 +1,17 @@
 import { assertEquals } from "jsr:@std/assert@1";
 
+const PROVIDER_STATUS: Record<string, number> = {
+  "rejected": 400,
+  "rate-limit": 429,
+  "overloaded": 529,
+  "overloaded-503": 503,
+  "server-error": 503,
+};
+/** Turned away before a model ran, so nothing was used and nothing is owed. */
+const TURNED_AWAY = ["rejected", "rate-limit", "overloaded", "overloaded-503"];
+/** May have reached the model, so what it used is unknown. */
+const UNKNOWN = ["transport", "server-error"];
+
 Deno.test("provider response accounting survives unusable results without logging provider text", async (t) => {
   const env = {
     SUPABASE_URL: "https://unit.invalid",
@@ -42,11 +54,18 @@ Deno.test("provider response accounting survives unusable results without loggin
         providerCalls++;
         providerRequests.push(await request.clone().json());
         if (mode === "transport") throw new Error("SENTINEL_STUDENT_CONTENT");
-        if (["rejected", "rate-limit", "server-error"].includes(mode)) {
+        if (mode in PROVIDER_STATUS) {
           return reply({
             type: "error",
-            error: { type: "invalid_request_error", message: "SENTINEL_STUDENT_CONTENT" },
-          }, mode === "rate-limit" ? 429 : mode === "server-error" ? 503 : 400);
+            error: {
+              type: mode.startsWith("overloaded")
+                ? "overloaded_error"
+                : mode === "server-error"
+                ? "api_error"
+                : "invalid_request_error",
+              message: "SENTINEL_STUDENT_CONTENT",
+            },
+          }, PROVIDER_STATUS[mode]);
         }
         return reply({
           id: "unit",
@@ -103,6 +122,8 @@ Deno.test("provider response accounting survives unusable results without loggin
           "transport",
           "rejected",
           "rate-limit",
+          "overloaded",
+          "overloaded-503",
           "server-error",
         ]
       ) {
@@ -132,12 +153,32 @@ Deno.test("provider response accounting survives unusable results without loggin
           assertEquals(providerCalls, 1, "one reservation must permit only one provider request");
           const writes = calls.filter((c) => c.name === "finalize_ai_usage");
           assertEquals(writes.length, 1);
-          const known = !["transport", "rejected", "rate-limit", "server-error"].includes(failure);
+          // Unknown keeps the whole reservation for a day; zero gives it back.
+          // Giving back one that may have been spent would lose real money, and
+          // holding one that was turned away stops everybody else's AI.
+          const used = UNKNOWN.includes(failure)
+            ? [null, null, null, null]
+            : TURNED_AWAY.includes(failure)
+            ? [0, 0, 0, 0]
+            : [90000, 20, 4000, 5000];
           assertEquals(writes[0].args.p_state, "failed");
-          assertEquals(writes[0].args.p_input_tokens, known ? 90000 : null);
-          assertEquals(writes[0].args.p_output_tokens, known ? 20 : null);
-          assertEquals(writes[0].args.p_cache_write_tokens, known ? 4000 : null);
-          assertEquals(writes[0].args.p_cache_read_tokens, known ? 5000 : null);
+          assertEquals([
+            writes[0].args.p_input_tokens,
+            writes[0].args.p_output_tokens,
+            writes[0].args.p_cache_write_tokens,
+            writes[0].args.p_cache_read_tokens,
+          ], used);
+          if (failure === "transport") {
+            assertEquals(JSON.parse(answer).error, "UPSTREAM_UNAVAILABLE");
+          }
+          // The app removes a task the server answers with 422 and keeps one it
+          // answers with 502. The AI declining to plan a task is no reason to
+          // take it away; a marking it declines has nothing to keep.
+          if (failure === "refusal") {
+            assertEquals(response.status, endpoint === 0 ? 502 : 422);
+            assertEquals(JSON.parse(answer).error, "REFUSED");
+            assertEquals(writes[0].args.p_failure_code, "REFUSED");
+          }
           // A call that ran out of room is named as that, to the phone and in
           // the ledger, on both endpoints and wherever it was cut. Planning
           // used to report it as an empty or a malformed answer.
@@ -171,6 +212,46 @@ Deno.test("provider response accounting survives unusable results without loggin
       assertEquals(write.args.p_output_tokens, null);
       assertEquals(write.args.p_failure_code, "INVALID_PROVIDER_USAGE");
     });
+    await t.step(
+      "a request that could never be saved is refused or cleaned before it costs anything",
+      async () => {
+        mode = "refusal";
+        const plan = (body: Record<string, unknown>) =>
+          handlers[0](
+            new Request("https://unit.invalid/function", {
+              method: "POST",
+              headers: { Authorization: "Bearer unit-token", "content-type": "application/json" },
+              body: JSON.stringify({
+                title: "Unit assignment",
+                deadline: new Date(Date.now() + 86_400_000).toISOString(),
+                estimated_minutes: 60,
+                ...body,
+              }),
+            }),
+          );
+        for (
+          const deadline of ["+275760-09-13T00:00:00Z", "-000099-01-01T00:00:00Z", "3026-01-01"]
+        ) {
+          providerCalls = 0;
+          const response = await plan({ deadline });
+          assertEquals(response.status, 422);
+          assertEquals((await response.json()).error, "INVALID_DEADLINE");
+          assertEquals(providerCalls, 0);
+        }
+        const odd = await plan({ task_type: "SENTINEL_TYPE" });
+        assertEquals(odd.status, 422);
+        assertEquals((await odd.text()).includes("SENTINEL_TYPE"), false);
+
+        providerRequests.length = 0;
+        await (await plan({ title: "Essay\u0000 on\u202E maps", notes: "Two\nlines\u0000 \uD83D" }))
+          .body
+          ?.cancel();
+        const sent = JSON.stringify(providerRequests[0].messages);
+        assertEquals(sent.includes("Essay on maps"), true);
+        assertEquals(sent.includes("Two\\nlines"), true);
+        assertEquals(/\\u0000|\\ud83d|\u202E/i.test(sent), false);
+      },
+    );
     await t.step("a plan request leaves room for the model's reasoning", async () => {
       mode = "success";
       providerRequests.length = 0;

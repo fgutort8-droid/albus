@@ -1,5 +1,5 @@
-import { assertEquals } from "jsr:@std/assert@1";
-import { errorResponse, mapPostgresError } from "../_shared/http.ts";
+import { assertEquals, assertRejects } from "jsr:@std/assert@1";
+import { errorResponse, HttpError, mapPostgresError } from "../_shared/http.ts";
 import { assertCanGeneratePlan, finalizeAIUsage } from "../_shared/quota.ts";
 
 import { adminClient } from "../_shared/auth.ts";
@@ -40,11 +40,14 @@ Deno.test("diagnostics retain categories without arbitrary error details", async
     );
     assertEquals(requests, 3);
     const db = adminClient();
-    assertEquals(await loadPersonalRubric(db, "unit-rubric"), null);
-    assertEquals(await resolveGradingRubric(db, "unit-assignment"), {
-      rubric: null,
-      basis: "blind",
-    });
+    // A failed lookup stops the request, before anything is spent. It must not
+    // pass for a rubric that isn't there: that marked the work without it.
+    await assertRejects(() => loadPersonalRubric(db, "unit-rubric"), HttpError, "INTERNAL_ERROR");
+    await assertRejects(
+      () => resolveGradingRubric(db, "unit-assignment"),
+      HttpError,
+      "INTERNAL_ERROR",
+    );
     await assertCanGeneratePlan({ id: "unit-user", isAnonymous: true, db });
     assertEquals(logs.length, 6);
     assertEquals(logs.join(" ").includes(sentinel), false);

@@ -6,6 +6,7 @@
 // steps for a 30-minute reading, is well-formed and still wrong.
 
 import { studyNeed } from "./needs.ts";
+import { cleanText } from "./text.ts";
 
 export interface PlanStep {
   title: string;
@@ -105,7 +106,7 @@ export function validateAndNormalise(
 
   const normalised: PlanStep[] = steps.slice(0, MAX_STEPS).flatMap((s, i) => {
     const step = s as Record<string, unknown>;
-    const title = typeof step.title === "string" ? step.title.trim() : "";
+    const title = typeof step.title === "string" ? cleanText(step.title.trim(), 200).trim() : "";
     if (!title) throw new InvalidPlanError(`step ${i} had no title`);
 
     const rawMinutes = Number(step.estimated_minutes);
@@ -114,12 +115,12 @@ export function validateAndNormalise(
       : 30;
 
     const code = typeof step.rubric_criterion_code === "string"
-      ? step.rubric_criterion_code.trim() || null
+      ? cleanText(step.rubric_criterion_code.trim(), 24) || null
       : null;
 
     const base = {
-      title: title.slice(0, 200),
-      guidance: typeof step.guidance === "string" ? step.guidance.trim().slice(0, 1000) : "",
+      title,
+      guidance: typeof step.guidance === "string" ? cleanText(step.guidance.trim(), 1000) : "",
       rubric_criterion_code: code,
       // Dropped rather than rejected when unrecognised: a need outside the
       // vocabulary costs this step its tool suggestions, never the plan.
@@ -139,7 +140,7 @@ export function validateAndNormalise(
     const each = Math.max(MIN_STEP_MINUTES, Math.round(minutes / parts));
     return Array.from({ length: Math.min(parts, MAX_STEPS) }, (_, part) => ({
       ...base,
-      title: `${base.title} (${part + 1} of ${parts})`.slice(0, 200),
+      title: cleanText(`${base.title} (${part + 1} of ${parts})`, 200),
       estimated_minutes: each,
     }));
   }).slice(0, MAX_STEPS);

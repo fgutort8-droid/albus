@@ -17,7 +17,11 @@ function getClient(): Anthropic {
   // otherwise turn one reserved grading into several billed generations. A
   // student may retry from the app, but that new attempt must pass every rate,
   // entitlement, risk and monetary gate again.
-  client = new Anthropic({ apiKey, maxRetries: 0 });
+  //
+  // The timeout is just under the 150 seconds an Edge Function has to answer
+  // in. Past that the function is stopped where it stands, before it can say
+  // what happened or hand the student's marking back.
+  client = new Anthropic({ apiKey, maxRetries: 0, timeout: 140_000 });
   return client;
 }
 
@@ -63,6 +67,48 @@ function readUsage(value: Anthropic.Usage): GenerationUsage | null {
   };
 }
 
+const NOTHING_USED: GenerationUsage = {
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheWriteTokens: 0,
+  cacheReadTokens: 0,
+};
+
+/**
+ * What to say, and what to record, when the provider did not answer with a
+ * message.
+ *
+ * A 4xx (429 included) or an overload is the request being turned away before
+ * a model ran, so nothing was used, and the ledger says so. After any other
+ * 5xx, a timeout or a dropped connection the model may have run, so its cost
+ * stays unknown and the reservation stands.
+ */
+function providerFailure(
+  { status, type }: { status: number | undefined; type: string | null },
+  unavailable: string,
+  rejected: string,
+): ProviderResponseError {
+  const turnedAway = status !== undefined && type !== "timeout_error" &&
+    ((status >= 400 && status < 500) || status === 529 || type === "overloaded_error");
+  const usage = turnedAway ? NOTHING_USED : null;
+
+  // Genuinely transient: the app falls back to its local planner, or says to
+  // try again later.
+  if (status === undefined || status === 429 || status >= 500) {
+    console.error("anthropic transient error", status ?? "no answer");
+    return new ProviderResponseError(
+      new HttpError(503, "UPSTREAM_UNAVAILABLE", unavailable),
+      usage,
+    );
+  }
+
+  // Anything else will not fix itself: we sent something invalid, the key no
+  // longer works, or the account is out of credit or at its spending limit.
+  // Log it loudly; a quiet "try again later" would hide it.
+  console.error("ANTHROPIC REQUEST REJECTED (our request, our key or our billing):", status);
+  return new ProviderResponseError(new HttpError(502, "UPSTREAM_REJECTED", rejected), usage);
+}
+
 /**
  * Room for a plan and for the reasoning the model does before writing it.
  *
@@ -86,18 +132,12 @@ export const BREAKDOWN_MAX_TOKENS = 5000;
 /**
  * The input a rubric plan's reservation covers, in tokens.
  *
- * The largest prompt the app can send is about 105,000 characters: forty
- * criteria of 2,000 characters, an 8,000-character rubric body, the notes and
- * the instructions. At three characters a token, which is denser than English
- * prose (about four), that is 35,000 tokens, and the answer's schema adds a few
- * hundred. `prompt_test.ts` builds that prompt and fails if it outgrows this
- * number; `plan_reservation_test.sql` checks the reservation pays for this
- * much input and `BREAKDOWN_MAX_TOKENS` of output.
- *
- * It is a ceiling for ordinary text, not a proof. Text that is mostly digits
- * or symbols packs more tokens into a character, and only counting tokens
- * before every call would bound that. The ledger records what such a call
- * really cost, as it does for every call.
+ * What the student wrote is cut to a number of tokens it is sure not to pass
+ * (`clipToTokens`, with the limits in `prompt.ts`), and the instructions and
+ * the answer's schema are ours, so this holds for any text. `prompt_test.ts`
+ * builds the largest request and fails if it outgrows this number;
+ * `plan_reservation_test.sql` checks the reservation pays for this much input
+ * and `BREAKDOWN_MAX_TOKENS` of output.
  */
 export const BREAKDOWN_INPUT_TOKENS_COVERED = 36000;
 
@@ -126,8 +166,12 @@ export async function generateBreakdown(
     } as Anthropic.MessageCreateParamsNonStreaming);
 
     usage = readUsage(response.usage);
+    // The AI declined the topic. The student's task is as real as it was, so
+    // this is an answer that can't be used, not a request to correct: the app
+    // removes a task the server answers with 422, and keeps one it answers with
+    // 502, on the plan the phone made.
     if (response.stop_reason === "refusal") {
-      throw new HttpError(422, "REFUSED", "The assignment could not be planned.");
+      throw new HttpError(502, "REFUSED", "The AI couldn't plan this one.");
     }
 
     // Cut off, said out loud, as `gradeWork` does. Checked before the text is
@@ -142,43 +186,28 @@ export async function generateBreakdown(
 
     const block = response.content.find((b) => b.type === "text");
     if (!block || block.type !== "text") {
-      throw new HttpError(502, "EMPTY_RESPONSE", "Model returned no text block");
+      throw new HttpError(502, "EMPTY_RESPONSE", "The answer came back empty.");
     }
 
     let raw: unknown;
     try {
       raw = JSON.parse(block.text);
     } catch {
-      throw new HttpError(502, "MALFORMED_RESPONSE", "Model output was not valid JSON");
+      throw new HttpError(502, "MALFORMED_RESPONSE", "The answer came back unreadable.");
     }
 
     if (!usage) {
-      throw new HttpError(502, "INVALID_PROVIDER_USAGE", "Provider accounting is unavailable.");
+      throw new HttpError(502, "INVALID_PROVIDER_USAGE", "The answer came back incomplete.");
     }
     return { raw, model, ...usage };
   } catch (e) {
     if (e instanceof HttpError) throw new ProviderResponseError(e, usage);
     if (e instanceof Anthropic.APIError) {
-      const status = e.status ?? 0;
-
-      // 429 and 5xx are genuinely transient: the client should fall back to
-      // its local planner and try again later.
-      if (status === 429 || status >= 500) {
-        console.error("anthropic transient error", status);
-        throw new HttpError(503, "UPSTREAM_UNAVAILABLE", "Plan generation is unavailable.");
-      }
-
-      // Anything else — a 400 above all — means WE sent something invalid.
-      // Log it loudly; a quiet "try again later" would hide a real bug.
-      console.error(
-        "ANTHROPIC REQUEST REJECTED (this is a bug in our request):",
-        status,
-      );
-      throw new HttpError(502, "UPSTREAM_REJECTED", "Plan generation failed.");
+      throw providerFailure(e, "Plan generation is unavailable.", "Plan generation failed.");
     }
     if (usage) {
       throw new ProviderResponseError(
-        new HttpError(502, "MALFORMED_RESPONSE", "Provider response was unusable."),
+        new HttpError(502, "MALFORMED_RESPONSE", "The answer came back unreadable."),
         usage,
       );
     }
@@ -243,34 +272,32 @@ export async function gradeWork(
 
     const block = response.content.find((b) => b.type === "text");
     if (!block || block.type !== "text") {
-      throw new HttpError(502, "EMPTY_RESPONSE", "Model returned no text block");
+      throw new HttpError(502, "EMPTY_RESPONSE", "The answer came back empty.");
     }
 
     let raw: unknown;
     try {
       raw = JSON.parse(block.text);
     } catch {
-      throw new HttpError(502, "MALFORMED_RESPONSE", "Model output was not valid JSON");
+      throw new HttpError(502, "MALFORMED_RESPONSE", "The answer came back unreadable.");
     }
 
     if (!usage) {
-      throw new HttpError(502, "INVALID_PROVIDER_USAGE", "Provider accounting is unavailable.");
+      throw new HttpError(502, "INVALID_PROVIDER_USAGE", "The answer came back incomplete.");
     }
     return { raw, model, ...usage };
   } catch (e) {
     if (e instanceof HttpError) throw new ProviderResponseError(e, usage);
     if (e instanceof Anthropic.APIError) {
-      const status = e.status ?? 0;
-      if (status === 429 || status >= 500) {
-        console.error("anthropic transient error", status);
-        throw new HttpError(503, "UPSTREAM_UNAVAILABLE", "Marking is unavailable right now.");
-      }
-      console.error("ANTHROPIC REQUEST REJECTED (bug in our request):", status);
-      throw new HttpError(502, "UPSTREAM_REJECTED", "Albus could not mark this work.");
+      throw providerFailure(
+        e,
+        "Marking is unavailable right now.",
+        "Albus could not mark this work.",
+      );
     }
     if (usage) {
       throw new ProviderResponseError(
-        new HttpError(502, "MALFORMED_RESPONSE", "Provider response was unusable."),
+        new HttpError(502, "MALFORMED_RESPONSE", "The answer came back unreadable."),
         usage,
       );
     }

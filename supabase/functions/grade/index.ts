@@ -44,6 +44,7 @@ import {
   selectCriteria,
   sha256,
 } from "../_shared/grade_prompt.ts";
+import { cleanText } from "../_shared/text.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -77,7 +78,7 @@ function parseBody(body: RequestBody) {
 
   // Normalised before it is measured, not after: the caps should describe the
   // work as the model will see it, and OCR output can be a fifth whitespace.
-  const work = typeof body.work === "string" ? normaliseWork(body.work) : "";
+  const work = typeof body.work === "string" ? normaliseWork(cleanText(body.work)) : "";
 
   // Rejected, not truncated. Silently marking the first 20,000 characters of a
   // longer essay would return a grade for work the student did not submit.
@@ -97,14 +98,14 @@ function parseBody(body: RequestBody) {
   // a submission that would be silently half-marked — there is nothing lost by
   // taking the first 400 characters of it.
   const presentation = typeof body.presentation === "string"
-    ? body.presentation.trim().slice(0, MAX_PRESENTATION_CHARS)
+    ? cleanText(body.presentation.trim(), MAX_PRESENTATION_CHARS)
     : null;
 
   // What the student was marking, in their words — a filename, "Photo of your
   // work", or nothing. Only ever used to label their own history row and, once
   // fenced, to tell the model what kind of thing it is looking at.
   const title = typeof body.title === "string"
-    ? body.title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE_CHARS)
+    ? cleanText(body.title.replace(/\s+/g, " ").trim(), MAX_TITLE_CHARS)
     : "";
 
   return { assignmentId, rubricId, criteria, work, presentation, title };

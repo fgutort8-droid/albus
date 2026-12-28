@@ -7,7 +7,13 @@ export class HttpError extends Error {
 }
 
 /** The iOS app is a native client, so no browser origin needs allowing. */
-const BASE_HEADERS = { "Content-Type": "application/json" } as const;
+const BASE_HEADERS = {
+  "Content-Type": "application/json",
+  "X-Content-Type-Options": "nosniff",
+  // Every answer is one student's own: their plan, their marks. No copy of it
+  // is to be kept on the way to the phone, or in a cache file on it.
+  "Cache-Control": "no-store",
+} as const;
 
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: BASE_HEADERS });
@@ -15,6 +21,11 @@ export function jsonResponse(body: unknown, status = 200): Response {
 
 export function errorResponse(e: unknown): Response {
   if (e instanceof HttpError) {
+    if (e.code === "MISCONFIGURED") {
+      // Names one of our settings: for our log, not for whoever is asking.
+      console.error("misconfigured:", e.message);
+      return jsonResponse({ error: "INTERNAL_ERROR" }, 500);
+    }
     return jsonResponse({ error: e.code, message: e.message }, e.status);
   }
   // Keep arbitrary error details out of both client responses and logs.

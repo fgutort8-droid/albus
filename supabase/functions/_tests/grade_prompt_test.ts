@@ -841,14 +841,66 @@ Deno.test("the total is the chosen criteria's, not the whole rubric's", () => {
   assertEquals(grade.totalMarks, 12);
 });
 
-Deno.test("a whole rubric keeps the cache key it always had", () => {
-  const before = [
-    THREE.name,
-    THREE.criteria.map((c) => `${c.code}:${c.name}:${c.marks}`).join("|"),
-  ].join("\u0000");
-  assertEquals(rubricCacheKey(THREE), before);
-  assertEquals(rubricCacheKey(selectCriteria(THREE, [0, 1, 2])), before);
+Deno.test("a rubric with no text of its own keeps the cache key it always had", () => {
+  const bare = {
+    ...THREE,
+    criteria: THREE.criteria.map((c) => ({ ...c, guidance: null })),
+    body: null,
+  };
+  assertEquals(
+    rubricCacheKey(bare),
+    [bare.name, bare.criteria.map((c) => `${c.code}:${c.name}:${c.marks}`).join("|")]
+      .join("\u0000"),
+  );
   assertEquals(rubricCacheKey(null), "\u0000");
+  // Choosing every criterion is the whole rubric, not a narrowed one.
+  assertEquals(rubricCacheKey(selectCriteria(THREE, [0, 1, 2])), rubricCacheKey(THREE));
+});
+
+Deno.test("correcting the rubric's text makes marking the same work a new question", () => {
+  const key = rubricCacheKey(THREE);
+  const [first, ...rest] = THREE.criteria;
+  assert(rubricCacheKey({ ...THREE, body: "Out of 18. Spelling counts." }) !== key);
+  assert(
+    rubricCacheKey({ ...THREE, criteria: [{ ...first, guidance: "Something else." }, ...rest] }) !==
+      key,
+    "the student who fixed a description would get the old marks back",
+  );
+  assert(
+    rubricCacheKey({ ...BODY_ONLY, body: "Marked out of 40." }) !== rubricCacheKey(BODY_ONLY),
+  );
+});
+
+Deno.test("what the marker writes can be stored, whatever is in it", () => {
+  const long = "a".repeat(1199) + "\u{1F600}";
+  const grade = normaliseGrade({
+    overall_marks: null,
+    total_marks: null,
+    grade_label: "B\u0000+",
+    grade_note: "A clear \u202Eargument.",
+    feedback: "Good\u0000 work.\nKeep going.",
+    criteria: [{
+      code: "A",
+      name: "Thesis",
+      marks: 9e15,
+      out_of: 8,
+      comment: long,
+      quote: "\uD83D half",
+      where: null,
+    }],
+    improvements: [{ change: "Cite\u0007 it.", why: "\u0000" }],
+  }, RUBRIC);
+  assertEquals(grade.gradeLabel, "B+");
+  assertEquals(grade.gradeNote, "A clear argument.");
+  assertEquals(grade.feedback, "Good work.\nKeep going.");
+  // An emoji the limit lands on goes whole: half of one cannot be stored.
+  assertEquals(grade.criteria[0].comment, "a".repeat(1199));
+  assertEquals(grade.criteria[0].quote, "\uFFFD half");
+  assertEquals(grade.improvements, [{ change: "Cite it.", why: "" }]);
+  // Not a mark at all, rather than full marks: the column could not hold it.
+  assertEquals(grade.criteria[0].marks, null);
+  assertEquals(grade.overallMarks, null);
+  assert(JSON.stringify(grade).isWellFormed() && !JSON.stringify(grade).includes("\\u0000"));
 });
 
 Deno.test("choosing criteria that differ only in guidance is not the same marking", () => {

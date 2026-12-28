@@ -5,6 +5,7 @@
 // are unit-testable without Docker or an API key.
 
 import { fence, type RubricContext } from "./prompt.ts";
+import { cleanText } from "./text.ts";
 
 /** What the marks were actually based on. Never inferred by the client. */
 export type GradeBasis = "personal" | "blind";
@@ -333,17 +334,20 @@ export function statedTotal(rubric: RubricContext | null): number | null {
 }
 
 /**
- * What the grading's cache key records about the rubric. For a whole rubric it
- * is what it always was, so gradings saved before this still match. A narrowed
- * rubric adds each chosen criterion in full, guidance included, and a marker:
- * two criteria can share a code, name and marks and differ only in guidance,
- * and marking one or the other is a different question.
+ * What the grading's cache key records about the rubric: everything of it that
+ * reaches the prompt. The same essay after a correction to the pasted sheet or
+ * to a criterion's description is a new question, and handing back the old
+ * marks for it would be wrong. A narrowed rubric adds each chosen criterion in
+ * full and a marker, since marking one part is not marking the whole.
  */
 export function rubricCacheKey(rubric: RubricContext | null): string {
   const parts = [
     rubric?.name ?? "",
     (rubric?.criteria ?? []).map((c) => `${c.code}:${c.name}:${c.marks}`).join("|"),
   ];
+  // Only when there is some, so a rubric without any keeps the key it had.
+  const text = [rubric?.body ?? "", ...(rubric?.criteria ?? []).map((c) => c.guidance ?? "")];
+  if (text.some((t) => t !== "")) parts.push("text:" + JSON.stringify(text));
   if (rubric?.onlyListed) {
     parts.push(
       "only:" + JSON.stringify(rubric.criteria.map((c) => [c.code, c.name, c.marks, c.guidance])),
@@ -471,8 +475,12 @@ export function normaliseGrade(
   }
   const r = raw as Record<string, unknown>;
 
+  // A rubric's marks add up to 40,000 at the very most, so a number past that
+  // is not a mark, and one the database cannot hold would lose the marking.
   const num = (v: unknown): number | null =>
-    typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : null;
+    typeof v === "number" && v <= 100_000 ? Math.max(0, Math.round(v)) : null;
+  const words = (v: unknown, max: number): string =>
+    typeof v === "string" ? cleanText(v.trim(), max) : "";
 
   const criteria = Array.isArray(r.criteria) ? r.criteria : [];
   const normalisedCriteria = criteria
@@ -484,20 +492,18 @@ export function normaliseGrade(
       // A criterion scored above its own maximum is arithmetic nobody can
       // defend. Clamp rather than reject: the comment is still worth reading.
       if (marks != null && outOf != null && marks > outOf) marks = outOf;
-      const text = (v: unknown, max: number): string | null =>
-        typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
 
       return {
-        code: text(item.code, 24),
-        name: text(item.name, 200) ?? "Criterion",
+        code: words(item.code, 24) || null,
+        name: words(item.name, 200) || "Criterion",
         marks,
         outOf,
-        comment: typeof item.comment === "string" ? item.comment.trim().slice(0, 1200) : "",
+        comment: words(item.comment, 1200),
         // Bounded here rather than in the schema: Anthropic's restricted subset
         // rejects `maxLength`, and a "quote" that is actually three paragraphs
         // is a model paraphrasing at length rather than quoting.
-        quote: text(item.quote, 400),
-        where: text(item.where, 60),
+        quote: words(item.quote, 400) || null,
+        where: words(item.where, 60) || null,
       };
     });
 
@@ -506,18 +512,18 @@ export function normaliseGrade(
     // Newlines collapsed rather than kept: this renders on one line at display
     // size, and a "grade" that arrives as a paragraph is the model answering a
     // different question.
-    const flat = v.replace(/\s+/g, " ").trim();
+    const flat = cleanText(v.replace(/\s+/g, " ").trim());
     if (!flat) return null;
     if (flat.length <= max) return flat;
     // Cut at a word, not a character. The first live grading ended
     // "...historiography that is judged rather than reporte", which reads as a
     // bug in the app rather than a sentence that ran long.
-    const cut = flat.slice(0, max);
+    const cut = cleanText(flat, max);
     const lastSpace = cut.lastIndexOf(" ");
     return (lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd() + "…";
   };
 
-  const feedback = typeof r.feedback === "string" ? r.feedback.trim().slice(0, 4000) : "";
+  const feedback = words(r.feedback, 4000);
   if (!feedback && normalisedCriteria.length === 0) {
     throw new InvalidGradeError("no feedback and no criteria");
   }
@@ -527,8 +533,8 @@ export function normaliseGrade(
     .map((m) => {
       const item = (typeof m === "object" && m !== null ? m : {}) as Record<string, unknown>;
       return {
-        change: typeof item.change === "string" ? item.change.trim().slice(0, 300) : "",
-        why: typeof item.why === "string" ? item.why.trim().slice(0, 300) : "",
+        change: words(item.change, 300),
+        why: words(item.why, 300),
       };
     })
     .filter((m) => m.change);
