@@ -105,40 +105,39 @@ struct ToolsScreen: View {
         NavigationLink {
             Screen { GraderScreen() }
         } label: {
-            HStack(spacing: Tokens.Spacing.m) {
+            HStack(spacing: Tokens.Spacing.l) {
                 // The only picture on this screen. Every other tile is another
                 // company's product and shows no mark at all (`StudyTool`);
                 // this one is ours, so it shows the thing the app is.
-                AlbusCactus(size: 44, mood: .busy)
+                AlbusCactus(size: 52, mood: .calm)
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     // The name already says whose it is; a "by Albus" badge
                     // beside it said so a second time.
                     Text("Albus Grader")
-                        .font(Tokens.Typography.cardTitle)
+                        .font(Tokens.Typography.heading)
                         .foregroundStyle(Tokens.Palette.ink)
-                    Text("Get an estimated mark and feedback against your rubric with Plus or Pro.")
-                        .font(Tokens.Typography.caption)
+                    // What it is for, and nothing about plans: the Grader
+                    // itself says what the student's plan includes.
+                    Text("Feedback on your work")
+                        .font(Tokens.Typography.label)
                         .foregroundStyle(Tokens.Palette.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Tokens.Palette.inkMuted)
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(Tokens.Palette.accent, in: Circle())
+                    .accessibilityHidden(true)
             }
             .padding(Tokens.Spacing.l)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Tokens.Palette.cardSurface,
-                        in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-            .overlay(alignment: .leading) {
-                Rectangle().fill(Tokens.Palette.accent).frame(width: 4)
-                    .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.card))
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                    .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-            }
+            // The accent's own wash, flat, where the tools below are white
+            // glass: colour alone says this one is Albus's.
+            .background(Tokens.Palette.accentWash,
+                        in: RoundedRectangle(cornerRadius: Tokens.Radius.glass, style: .continuous))
         }
         .buttonStyle(.plain)
     }
