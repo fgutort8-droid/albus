@@ -65,6 +65,8 @@ script also reads the versions back from what the server built. It updates one
 function at a time and goes on only when that one runs its new code and holds
 exactly the packages in the lock file. It stops if either file was not sent, and
 `scripts/check-dependency-controls.py` fails a pull request that drops them.
+Wherever it stopped, it can be run again: what is in place is only checked, and
+a function that can't start is replaced.
 
 ## Accounts
 
