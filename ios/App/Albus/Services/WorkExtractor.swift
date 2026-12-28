@@ -83,13 +83,17 @@ enum WorkExtractor {
                 options: [.documentType: NSAttributedString.DocumentType.rtf],
                 documentAttributes: nil
             ).string
-            // Ordinary text can start with those five characters too. When no
-            // words come out, the file is taken for a broken or empty one of
-            // these only if it is named .rtf, or goes on as they do: a version
-            // number, and then at once a code, a brace or the end.
-            let isRichText = words?.isEmpty == false
-                || url.pathExtension.lowercased() == "rtf"
-                || plain?.range(of: #"^\{\\rtf[0-9]+\s*([\\{}]|$)"#, options: .regularExpression) != nil
+            // Ordinary text can start with those five characters too, when it
+            // is about such files. Unless it is named .rtf, a file is taken for
+            // one of them only if nothing follows its first group, and words
+            // come out of it. An empty or broken one gives no words, but starts
+            // as they all do: a version number, and then at once a code, a
+            // brace or the end. It is refused, and the student is asked to
+            // paste the text, rather than being marked for its codes.
+            let isRichText = url.pathExtension.lowercased() == "rtf"
+                || (!goesOnAfterFirstGroup(data)
+                    && (words?.isEmpty == false
+                        || plain?.range(of: #"^\{\\rtf[0-9]+\s*([\\{}]|$)"#, options: .regularExpression) != nil))
             string = isRichText ? words : plain
         }
         guard let string else { throw Failure.unreadable }
@@ -97,6 +101,34 @@ enum WorkExtractor {
         let cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { throw Failure.empty }
         return cleaned
+    }
+
+    /// Whether anything but white space follows the group in braces that `data`
+    /// starts with. A rich-text file is that one group from start to end, and
+    /// one cut short never closes it.
+    private static func goesOnAfterFirstGroup(_ data: Data) -> Bool {
+        data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Bool in
+            var depth = 0
+            var position = 0
+            while position < bytes.count {
+                switch bytes[position] {
+                case UInt8(ascii: "\\"):
+                    // A brace after a backslash is one of the words' own.
+                    position += 1
+                case UInt8(ascii: "{"):
+                    depth += 1
+                case UInt8(ascii: "}"):
+                    depth -= 1
+                    if depth == 0 {
+                        return bytes[(position + 1)...].contains { $0 > UInt8(ascii: " ") }
+                    }
+                default:
+                    break
+                }
+                position += 1
+            }
+            return false
+        }
     }
 
     private static func text(fromPDF url: URL) async throws -> String {

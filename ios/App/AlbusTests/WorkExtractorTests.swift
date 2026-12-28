@@ -21,6 +21,9 @@ struct WorkExtractorTests {
         #expect(try await read(rtf, as: "essay.rtf") == "The tide turns at dawn.\nSecond line.")
         // By what is in it, not by its name.
         #expect(try await read(rtf, as: "essay.txt") == "The tide turns at dawn.\nSecond line.")
+        #expect(try await read(rtf + "\r\n\0", as: "essay.txt") == "The tide turns at dawn.\nSecond line.")
+        // A brace the student wrote is not the end of the file's own group.
+        #expect(try await read(#"{\rtf1\ansi Close it with \} and go on.}"#, as: "essay.txt") == "Close it with } and go on.")
     }
 
     @Test("a plain-text file is read exactly as written")
@@ -33,6 +36,8 @@ struct WorkExtractorTests {
         #"{\rtfm} is what they told me. Here is my essay."#,
         #"{\rtf is how such a file starts. My essay is about them."#,
         #"{\rtf} and {\rtf1 are both seen. My essay is about the difference."#,
+        #"{\rtf1} is the smallest of these files. My essay is about them."#,
+        #"{\rtf1\ansi Hello} is one with a single word. My essay is about them."#,
     ])
     func startsLikeRichText(text: String) async throws {
         #expect(try await read(text, as: "essay.md") == text)
