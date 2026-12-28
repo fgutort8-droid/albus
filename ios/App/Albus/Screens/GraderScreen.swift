@@ -284,16 +284,24 @@ struct GraderScreen: View {
         }
         .photosPicker(isPresented: $workPhotoPicking, selection: $photo, matching: .images)
         .photosPicker(isPresented: $rubricPhotoPicking, selection: $rubricPhoto, matching: .images)
+        .onChange(of: editingRubric?.id) { _, opened in
+            if opened != nil { rubricPhoto = nil }
+        }
         // A choice of criteria belongs to the rubric it was made on.
         .onChange(of: chosenRubric?.id) { leftOutCriteria = [] }
         .onChange(of: rubricPhoto) { _, item in
             guard let item else { return }
-            rubricPhoto = nil // so that the same photo can be chosen once more
             Task {
-                guard let data = try? await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data),
-                      let text = try? await WorkExtractor.text(from: .image(image))
-                else {
+                var text: String?
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    text = try? await WorkExtractor.text(from: .image(image))
+                }
+                // It may have taken long to come from iCloud. It counts unless
+                // the student has chosen another or opened the editor since.
+                guard rubricPhoto == item else { return }
+                rubricPhoto = nil // so that the same photo can be chosen once more
+                guard let text else {
                     syncFailure = "No words found in that photo of the rubric. Try one in good light with the page flat, or paste it."
                     return
                 }
@@ -491,7 +499,20 @@ struct GraderScreen: View {
         }
 
         if work.isReading {
-            WorkingLine(text: "Reading it…")
+            HStack {
+                WorkingLine(text: "Reading it…")
+                Spacer()
+                // A photo can take long to come from iCloud. A text that is
+                // there already doesn't have to wait for it.
+                if !work.text.isEmpty {
+                    Button("Keep my text") { work.useTheBox() }
+                        .font(Tokens.Typography.label)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Tokens.Palette.accent)
+                        .buttonStyle(.plain)
+                        .frame(minHeight: 44)
+                }
+            }
         }
         if let unread = work.failure {
             ProblemCard(title: unread.headline(fromPhoto: work.failedPhoto),

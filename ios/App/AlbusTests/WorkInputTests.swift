@@ -152,6 +152,23 @@ struct WorkInputTests {
         #expect(work.text == older && work.label == nil)
     }
 
+    @Test("a text that is there already doesn't have to wait for a slow photo")
+    func keepingTheText() async throws {
+        let file = try write(newer, as: "essay.txt")
+        defer { remove(file) }
+        let work = WorkInput()
+        work.text = older
+        let arrives = Gate()
+        let reading = work.read(isPhoto: true) { await arrives.wait(); return ("Photo of your work", .file(file)) }
+        #expect(!work.canContinue)
+
+        work.useTheBox()
+        #expect(work.canContinue)
+        arrives.open()
+        await reading.value
+        #expect(work.text == older && work.label == nil)
+    }
+
     @Test("of two files, the last one chosen counts, whichever is read first", arguments: [true, false])
     func lastChoiceCounts(firstCanBeRead: Bool) async throws {
         let first = try write(firstCanBeRead ? "The first file." : "", as: "first.txt")
@@ -198,14 +215,27 @@ struct WorkInputTests {
         #expect(work.text.isEmpty && work.label == nil && work.failure == nil)
     }
 
-    /// The button is SwiftUI, so this reads the screen's own source, like
-    /// `GraderPhotoRowTests`.
-    @Test("only a Continue button that follows this rule leads from the work to its rubric")
-    func theButtonFollowsTheRule() throws {
-        let screen = try String(contentsOf: URL(fileURLWithPath: #filePath)
+    /// The buttons and pickers are SwiftUI, so the last two tests read the
+    /// screen's own source, like `GraderPhotoRowTests`.
+    private static func screen() throws -> String {
+        try String(contentsOf: URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Albus/Screens/GraderScreen.swift"), encoding: .utf8)
+    }
+
+    @Test("only a Continue button that follows this rule leads from the work to its rubric")
+    func theButtonFollowsTheRule() throws {
+        let screen = try Self.screen()
         #expect(screen.contains(#"PrimaryButton(title: "Continue", isEnabled: work.canContinue) { stage = .rubric }"#))
         #expect(screen.components(separatedBy: "stage = .rubric").count - 1 == 1)
+        #expect(screen.components(separatedBy: "{ work.useTheBox() }").count - 1 == 2,
+                "the text can be kept while a file is being read and after it couldn't be")
+    }
+
+    @Test("a rubric photo that arrives late changes nothing once the student has moved on")
+    func lateRubricPhoto() throws {
+        let screen = try Self.screen()
+        #expect(screen.contains("guard rubricPhoto == item else { return }"))
+        #expect(screen.contains("if opened != nil { rubricPhoto = nil }"))
     }
 }
