@@ -71,14 +71,18 @@ enum WorkExtractor {
         // characters. Word and Pages files are zip containers and are not
         // handled — the student is told to export or paste rather than being
         // given a page of XML to look at.
-        guard let data = try? Data(contentsOf: url) else { throw Failure.unreadable }
+        guard let file = try? Data(contentsOf: url) else { throw Failure.unreadable }
+        // Some programs end a file with a zero. Like white space there, it is
+        // not something that anybody wrote.
+        let data = file.prefix(file.lastIndex { $0 > UInt8(ascii: " ") }.map { $0 + 1 } ?? 0)
         let plain = String(data: data, encoding: .utf8)
             ?? String(data: data, encoding: .isoLatin1)
         var string = plain
         if data.starts(with: Data(#"{\rtf"#.utf8)) {
             // Rich text is the words wrapped in formatting codes. Read as plain
             // text, the codes would be marked as if the student wrote them.
-            let codes = withoutRawPictures(data)
+            let isNamedRichText = url.pathExtension.lowercased() == "rtf"
+            let codes = withoutRawPictures(data, always: isNamedRichText)
             let words = try? NSAttributedString(
                 data: codes,
                 options: [.documentType: NSAttributedString.DocumentType.rtf],
@@ -91,7 +95,7 @@ enum WorkExtractor {
             // as they all do: a version number, and then at once a code, a
             // brace or the end. It is refused, and the student is asked to
             // paste the text, rather than being marked for its codes.
-            let isRichText = url.pathExtension.lowercased() == "rtf"
+            let isRichText = isNamedRichText
                 || (!goesOnAfterFirstGroup(codes)
                     && (words?.isEmpty == false
                         || plain?.range(of: #"^\{\\rtf[0-9]+\s*([\\{}]|$)"#, options: .regularExpression) != nil))
@@ -109,15 +113,16 @@ enum WorkExtractor {
     /// takes a brace among those bytes for one of the file's own, and the words
     /// after the picture are lost. So it gets the file with those bytes left out.
     ///
-    /// Pictures have zeros among their bytes, and text has none. So in a file
-    /// without a single one, this code is an example in somebody's essay.
-    private static func withoutRawPictures(_ data: Data) -> Data {
+    /// In a file that isn't named .rtf, the code may be an example in somebody's
+    /// essay. It is one if there is no zero in any of the bytes: pictures have
+    /// zeros among theirs, and text has none.
+    private static func withoutRawPictures(_ data: Data, always: Bool) -> Data {
         let code = Data(#"\bin"#.utf8)
-        guard data.range(of: code) != nil, data.contains(0) else { return data }
+        guard data.range(of: code) != nil else { return data }
         return data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Data in
-            var kept = Data(capacity: bytes.count)
+            // Where each code starts, and the bytes it speaks of.
+            var pictures: [(code: Int, bytes: Range<Int>)] = []
             var position = 0
-            var copied = 0
             while position < bytes.count {
                 guard bytes[position] == UInt8(ascii: "\\") else { position += 1; continue }
                 let digits = bytes[position...].starts(with: code)
@@ -128,23 +133,30 @@ enum WorkExtractor {
                     position += 2
                     continue
                 }
-                kept.append(contentsOf: bytes[copied..<position])
-                kept.append(contentsOf: #"\bin0 "#.utf8)
                 var picture = bytes[digits.endIndex...]
                 if picture.first == UInt8(ascii: " ") { picture = picture.dropFirst() }
                 // More than the file holds means that it was cut short.
-                let length = Int(String(decoding: digits, as: UTF8.self)) ?? bytes.count
-                position = picture.dropFirst(length).startIndex
-                copied = position
+                picture = picture.prefix(Int(String(decoding: digits, as: UTF8.self)) ?? bytes.count)
+                pictures.append((position, picture.startIndex..<picture.endIndex))
+                position = picture.endIndex
+            }
+            guard always || pictures.contains(where: { bytes[$0.bytes].contains(0) }) else { return data }
+
+            var kept = Data(capacity: bytes.count)
+            var copied = 0
+            for picture in pictures {
+                kept.append(contentsOf: bytes[copied..<picture.code])
+                kept.append(contentsOf: #"\bin0 "#.utf8)
+                copied = picture.bytes.upperBound
             }
             kept.append(contentsOf: bytes[copied...])
             return kept
         }
     }
 
-    /// Whether anything but white space follows the group in braces that `data`
-    /// starts with. A rich-text file is that one group from start to end, and
-    /// one cut short never closes it.
+    /// Whether anything follows the group in braces that `data` starts with. A
+    /// rich-text file is that one group from start to end, and one cut short
+    /// never closes it.
     private static func goesOnAfterFirstGroup(_ data: Data) -> Bool {
         data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Bool in
             var depth = 0
@@ -158,9 +170,7 @@ enum WorkExtractor {
                     depth += 1
                 case UInt8(ascii: "}"):
                     depth -= 1
-                    if depth == 0 {
-                        return bytes[(position + 1)...].contains { $0 > UInt8(ascii: " ") }
-                    }
+                    if depth == 0 { return position + 1 < bytes.count }
                 default:
                     break
                 }
