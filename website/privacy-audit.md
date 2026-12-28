@@ -150,8 +150,9 @@ Store submission. These are the ones that changed.
 | With counting off, nothing is sent | **Reworded.** Nothing more is counted; a count already queued can still go. Signing out no longer sends anything (`PostHogSink.reset`). |
 | Rate-limit counters last about two hours | **Corrected.** `prune_security_data` runs once a day and removes those over two hours old, so one can last just under 26 hours. |
 | Security records hold no codes | **Completed.** `security_events` has the two keyed codes, for its 180 days. |
-| Nothing of the account is left in the abuse tables | **Completed.** `identity_links.user_id` keeps the random identifier for up to 90 days. |
+| Nothing of the account is left in the abuse tables | **Completed.** `identity_links.user_id` keeps the random identifier for about 90 days: the cleanup is daily, so up to a day more. |
+| The times in section 5 are exact | **Completed.** Every cleanup job runs once a day (`cron.schedule`), so the page says something can stay up to a day longer. |
 | Deleting the app removes everything on the phone | **Corrected.** iOS keeps Keychain items, so the sign-in can survive. |
 | Albus asks for nothing beyond Sign in with Apple | **Corrected.** Onboarding asks when the student can study and, optionally, a name. |
 | Rights | **Added:** taking back the AI permission, and a copy to take elsewhere. |
-| Children | **Added:** that plans and marking are written by AI, which law applies, and that an account of someone under 13 is deleted when we learn of it. |
+| Children | **Added:** that AI plans and marking are written by AI, that the phone's own plans are not, which law applies, and that an account of someone under 13 is deleted when we learn of it. |

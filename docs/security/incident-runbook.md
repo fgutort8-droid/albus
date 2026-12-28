@@ -14,9 +14,10 @@ on conflict (key) do update set int_value = 1, updated_at = now()
 returning key, int_value;
 ```
 
-One row showing `1` means it is on. Students keep the plans their phone makes,
-and marking says Albus is at capacity. Run it again with `0` in both places to
-undo it.
+One row showing `1` means it is on, and no new call starts. Calls already under
+way still finish and are still billed, for at most two and a half minutes.
+Students keep the plans their phone makes, and marking says Albus is at capacity.
+Run it again with `0` in both places to undo it.
 
 **If the Anthropic key itself leaked, that is not enough**, because whoever has
 it does not go through our server. Delete the key at

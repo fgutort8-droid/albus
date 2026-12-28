@@ -33,9 +33,9 @@ counted, not estimated.
 | Marketing URL (optional) | `https://albus-app.netlify.app/` | |
 | Licence agreement | Apple's standard one. Do not upload a custom one: the app and the terms page both say Apple's standard licence applies (`AppLinks.swift`, `website/terms/index.html`). | |
 
-The website was last published on 7 December 2026. The privacy policy and the
-terms here are dated 27 December, so publish it again before submitting, and
-after any later change to `website/`.
+The website was last published on 7 December 2026. The privacy policy here is
+dated 28 December and the terms 27 December, so publish it again before
+submitting, and after any later change to `website/`.
 
 ## Promotional text
 

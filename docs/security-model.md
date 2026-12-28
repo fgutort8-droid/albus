@@ -16,11 +16,11 @@ new phone; its plan returns, while tasks remain on the phone.
 
 The new app never creates anonymous accounts. Existing anonymous accounts keep
 refreshing their sessions and can add Apple in place, preserving their UUID and
-content. The app does that through the ordinary token endpoint, so Supabase's
-"Allow manual linking" switch stays off. Production disables anonymous sign-ins
-after testers update; the local stack keeps them enabled for compatibility tests.
-Anonymous users have the `authenticated` database role; `anon` means no signed-in
-user and has no table grants.
+content. The app does that through the ordinary token endpoint, which Supabase's
+"Allow manual linking" switch doesn't cover, so the switch stays off. Production
+disables anonymous sign-ins after testers update; the local stack keeps them
+enabled for compatibility tests. Anonymous users have the `authenticated`
+database role; `anon` means no signed-in user and has no table grants.
 
 Sessions live in the iOS Keychain, but financial and risk controls still apply
 server-side. `requireUser()` validates the bearer token with Supabase Auth.
@@ -256,7 +256,9 @@ because App Review and TestFlight buy with sandbox accounts against the
 production backend. The switch exists only in the database. Sandbox money never
 raises the paid fuse, each sandbox account keeps its 30-day ceiling, and a
 sandbox plan ends 25 hours after its last renewal, which is longer than any
-period Apple's test subscriptions have (20261227230000).
+period Apple's test subscriptions have (20261227230000). The limit is applied as
+each event arrives, so a sandbox plan recorded before that migration keeps the
+date it had until its next event.
 
 Cancellation keeps access until paid expiry. A `SUBSCRIPTION_PAUSED` event also
 keeps access until paid expiry because it schedules a pause; only the later
