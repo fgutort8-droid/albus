@@ -74,16 +74,18 @@ enum WorkExtractor {
         guard let data = try? Data(contentsOf: url) else { throw Failure.unreadable }
         // The name decides, on purpose. An essay in a .txt file can be about rich
         // text and look like it, and nothing in it tells the two apart for sure.
-        // A file named .rtf without the header of one is plain text as well.
+        // A file named .rtf that doesn't start like one is plain text as well.
+        // Only white space or a byte-order mark can come before that start.
+        let start = data.drop { $0 <= UInt8(ascii: " ") || [0xEF, 0xBB, 0xBF].contains($0) }
         let isRichText = url.pathExtension.lowercased() == "rtf"
-            && data.range(of: Data(#"{\rtf"#.utf8)) != nil
+            && start.starts(with: Data(#"{\rtf"#.utf8))
         let string: String?
         if isRichText {
             // The words, without the formatting codes around them, which would
             // be marked as if the student wrote them. A broken file gives
             // nothing, and the student is asked to paste the text.
             string = try? NSAttributedString(
-                data: withoutRawPictures(data),
+                data: withoutRawPictures(start),
                 options: [.documentType: NSAttributedString.DocumentType.rtf],
                 documentAttributes: nil
             ).string
@@ -93,7 +95,10 @@ enum WorkExtractor {
         }
         guard let string else { throw Failure.unreadable }
 
-        let cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Some programs put a byte-order mark before a text, or a zero or another
+        // control code after it. None of them is a word of the student's.
+        let padding = CharacterSet(charactersIn: "\0"..."\u{1F}").union(["\u{FEFF}"])
+        let cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines.union(padding))
         guard !cleaned.isEmpty else { throw Failure.empty }
         return cleaned
     }
