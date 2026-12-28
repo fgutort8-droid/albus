@@ -281,7 +281,7 @@ enum AccountLocalData {
         PendingRubricDeletions.clear(defaults: defaults)
         RefusedAssignments.clear(defaults: defaults)
         // The system's cache file, where PostHog's library leaves what it sends.
-        // Albus's own requests stay out of it (`Backend.sessionConfiguration`).
+        // Albus's own requests stay out of it (`Backend.patientSession`).
         URLCache.shared.removeAllCachedResponses()
     }
 

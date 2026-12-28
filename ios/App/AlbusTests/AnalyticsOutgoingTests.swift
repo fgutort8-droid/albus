@@ -84,7 +84,9 @@ final class CapturingURLProtocol: URLProtocol, @unchecked Sendable {
 @Suite("Analytics: what really leaves the phone", .serialized)
 struct AnalyticsOutgoingTests {
 
-    private func waitUntil(_ what: String, timeout: Double = 20,
+    /// Long for a Mac that has just started a simulator and is busy with it. A
+    /// test that passes stops waiting at once.
+    private func waitUntil(_ what: String, timeout: Double = 60,
                            _ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {
@@ -92,6 +94,10 @@ struct AnalyticsOutgoingTests {
             try await Task.sleep(for: .milliseconds(100))
         }
     }
+
+    /// Its own for each test. The SDK keeps its queue and its ids on disk by
+    /// token, so the last count of one test could be sent again in the next.
+    private let token = "phc_\(UUID().uuidString)"
 
     private func names(_ events: [[String: Any]]) -> [String] {
         events.compactMap { $0["event"] as? String }
@@ -116,7 +122,7 @@ struct AnalyticsOutgoingTests {
         let sink = listeningSink()
         let defaults = UserDefaults(suiteName: "albus.tests.outgoing.\(UUID().uuidString)")!
         defaults.set(true, forKey: Analytics.noticeSeenKey)
-        let analytics = Analytics(sink: sink, token: "phc_testtoken", allowed: true,
+        let analytics = Analytics(sink: sink, token: token, allowed: true,
                                   defaults: defaults)
         analytics.setSignedIn(true)
         #expect(analytics.isRunning)
@@ -171,10 +177,10 @@ struct AnalyticsOutgoingTests {
         #expect(batches.isEmpty == false)
         #expect(batches.allSatisfy { $0.host == "eu.i.posthog.com" }, "events sent to: \(destinations)")
         #expect(others.allSatisfy {
-            $0.host == "eu-assets.i.posthog.com" && $0.path == "/array/phc_testtoken/config" && $0.body.isEmpty
+            $0.host == "eu-assets.i.posthog.com" && $0.path == "/array/\(token)/config" && $0.body.isEmpty
         }, "other requests: \(destinations)")
         let body = batches.first.flatMap { try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any] }
-        #expect(body?["api_key"] as? String == "phc_testtoken")
+        #expect(body?["api_key"] as? String == token)
 
         // The Settings switch: off, and nothing more is sent, even by a call
         // that goes straight to the SDK.
@@ -194,15 +200,15 @@ struct AnalyticsOutgoingTests {
         #expect(names(SentLog.shared.events).last == "paywall_viewed")
     }
 
-    @Test("signing out gives the next student a new id, and tells PostHog nothing")
-    func signingOutSendsNothing() async throws {
+    /// Three counts, and one thing between each two: a sign-out, with counting
+    /// on or switched off, and then the reset that follows a deleted account.
+    @Test("signing out gives the next student a new id, and tells PostHog nothing", arguments: [true, false])
+    func signingOutSendsNothing(whileCounting: Bool) async throws {
         SentLog.shared.clear()
 
         let sink = listeningSink()
         let defaults = UserDefaults(suiteName: "albus.tests.outgoing.\(UUID().uuidString)")!
         defaults.set(true, forKey: Analytics.noticeSeenKey)
-        // A token of its own: the SDK keeps its ids in a folder named after it.
-        let token = "phc_\(UUID().uuidString)"
         let analytics = Analytics(sink: sink, token: token, allowed: true, defaults: defaults)
 
         analytics.setSignedIn(true)
@@ -210,12 +216,8 @@ struct AnalyticsOutgoingTests {
         sink.flush()
         try await waitUntil("the first student's count") { SentLog.shared.events.count == 1 }
 
-        // Out with counting on, then the next student in and out with it off.
+        analytics.setAllowed(whileCounting)
         analytics.setSignedIn(false)
-        analytics.setSignedIn(true)
-        analytics.setAllowed(false)
-        analytics.setSignedIn(false)
-        analytics.reset()
         // Long enough for a request, had one been started.
         try await Task.sleep(for: .seconds(1.5))
         #expect(SentLog.shared.events.count == 1)
@@ -226,11 +228,18 @@ struct AnalyticsOutgoingTests {
         sink.flush()
         try await waitUntil("the next student's count") { SentLog.shared.events.count == 2 }
 
+        analytics.reset()
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(SentLog.shared.events.count == 2)
+        analytics.record(.paywallViewed)
+        sink.flush()
+        try await waitUntil("the count after a reset") { SentLog.shared.events.count == 3 }
+
         let sent = SentLog.shared.events
         let ids = sent.compactMap { $0["distinct_id"] as? String }
         let sessions = sent.compactMap { ($0["properties"] as? [String: Any])?["$session_id"] as? String }
-        #expect(ids.count == 2 && Set(ids).count == 2, "two students were counted under \(ids)")
-        #expect(sessions.count == 2 && Set(sessions).count == 2)
+        #expect(ids.count == 3 && Set(ids).count == 3, "three students were counted under \(ids)")
+        #expect(sessions.count == 3 && Set(sessions).count == 3, "three students shared the sessions \(sessions)")
 
         // Counts, and the SDK's own settings file: nothing else, and above all
         // not the feature-flag request that PostHog's own reset sends.

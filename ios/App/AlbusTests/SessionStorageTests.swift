@@ -44,11 +44,12 @@ struct SessionStorageTests {
         #expect(try storage.retrieve(key: "never-written") == nil)
     }
 
-    /// The app's own session settings against an answer that says it may be
-    /// kept, which is what the system's default settings then do with it.
+    /// The settings of the session the app's requests really go through,
+    /// against an answer that says it may be kept, which is what the system's
+    /// default settings then do with it.
     @Test("no request or answer is kept in the system's cache file")
     func nothingIsCached() async throws {
-        let configuration = Backend.sessionConfiguration()
+        let configuration = Backend.patientSession.configuration
         #expect(configuration.urlCache == nil)
         configuration.protocolClasses = [CacheableAnswer.self]
 

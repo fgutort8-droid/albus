@@ -72,18 +72,22 @@ enum WorkExtractor {
         // handled — the student is told to export or paste rather than being
         // given a page of XML to look at.
         guard let data = try? Data(contentsOf: url) else { throw Failure.unreadable }
-        let string: String?
+        let plain = String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .isoLatin1)
+        var string = plain
         if data.starts(with: Data(#"{\rtf"#.utf8)) {
             // Rich text is the words wrapped in formatting codes. Read as plain
             // text, the codes would be marked as if the student wrote them.
-            string = try? NSAttributedString(
+            let words = try? NSAttributedString(
                 data: data,
                 options: [.documentType: NSAttributedString.DocumentType.rtf],
                 documentAttributes: nil
             ).string
-        } else {
-            string = String(data: data, encoding: .utf8)
-                ?? String(data: data, encoding: .isoLatin1)
+            // Ordinary text can start with those five characters too. When no
+            // words come out, only a file named .rtf is taken for a broken or
+            // empty one.
+            let isRichText = words?.isEmpty == false || url.pathExtension.lowercased() == "rtf"
+            string = isRichText ? words : plain
         }
         guard let string else { throw Failure.unreadable }
 
