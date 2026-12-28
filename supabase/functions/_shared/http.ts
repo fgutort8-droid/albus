@@ -15,8 +15,20 @@ const BASE_HEADERS = {
   "Cache-Control": "no-store",
 } as const;
 
+/**
+ * Which deployed version of the function answers. Supabase puts its number at
+ * the end of DENO_DEPLOYMENT_ID; a local server has none. The deploy script
+ * compares it with the version Supabase lists, so that an older one that still
+ * answers is not taken for the one just deployed.
+ */
+function versionHeader(): Record<string, string> {
+  const version = Deno.env.get("DENO_DEPLOYMENT_ID")?.match(/_(\d+)$/)?.[1];
+  return version ? { "X-Function-Version": version } : {};
+}
+
 export function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: BASE_HEADERS });
+  const headers = { ...BASE_HEADERS, ...versionHeader() };
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 export function errorResponse(e: unknown): Response {

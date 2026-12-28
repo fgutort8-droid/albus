@@ -43,6 +43,24 @@ Deno.test("text is cut to what is sure to fit in a number of tokens", () => {
   assertEquals(clipToTokens("\uFDFA\uFDFA", 66), "\uFDFA\uFDFA");
 });
 
+Deno.test("every answer names the deployed version it comes from, and only its number", () => {
+  const before = Deno.env.get("DENO_DEPLOYMENT_ID");
+  const named = () => jsonResponse({}).headers.get("x-function-version");
+  try {
+    Deno.env.delete("DENO_DEPLOYMENT_ID"); // as on a local server
+    assertEquals(named(), null);
+    Deno.env.set("DENO_DEPLOYMENT_ID", "project_1b2c3d4e-5f60-4711-8a9b-0c1d2e3f4a5b_13");
+    assertEquals(named(), "13");
+    assertEquals(errorResponse(new HttpError(405, "X")).headers.get("x-function-version"), "13");
+    // Another shape than the documented one is not guessed at.
+    Deno.env.set("DENO_DEPLOYMENT_ID", "1b2c3d4e-5f60-4711-8a9b-0c1d2e3f4a5b");
+    assertEquals(named(), null);
+  } finally {
+    if (before === undefined) Deno.env.delete("DENO_DEPLOYMENT_ID");
+    else Deno.env.set("DENO_DEPLOYMENT_ID", before);
+  }
+});
+
 Deno.test("no answer may be kept in a cache, and none names a setting of ours", async () => {
   const ok = jsonResponse({ ok: true });
   assertEquals(ok.headers.get("cache-control"), "no-store");
