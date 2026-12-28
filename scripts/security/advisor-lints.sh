@@ -5,6 +5,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 exec python3 - "$ROOT" "$@" <<'PYTHON'
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -22,12 +23,13 @@ URL = f"https://raw.githubusercontent.com/supabase/splinter/{COMMIT}/splinter.sq
 
 def pinned_rules():
     """The pinned file. GitHub's download server is sometimes too busy to
-    answer, and this check blocks merges, so ask again before giving up."""
+    answer, or stops halfway (an HTTPException, not an OSError), and this check
+    blocks merges, so ask again before giving up."""
     for wait in (2, 5, 15, None):
         try:
             with urllib.request.urlopen(URL, timeout=30) as response:
                 return response.read()
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             if wait is None:
                 raise
             print(f"Splinter download failed ({error}); trying again in {wait} s.", file=sys.stderr)
@@ -116,7 +118,8 @@ def main():
 
 try:
     sys.exit(main())
-except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
+except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, RuntimeError,
+        subprocess.SubprocessError) as error:
     print("ERROR: " + str(error), file=sys.stderr)
     sys.exit(2)
 PYTHON
