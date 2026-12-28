@@ -61,10 +61,10 @@ deploy sends only what a function's settings name, so every function in
 `supabase/config.toml` names the shared `deno.json` and `deno.lock`, which give
 the server the package versions the tests ran with. Sending them doesn't prove
 the server used them, so from `scripts/deploy-release-2026-12-27.sh` on, a deploy
-script also reads the versions back from what the server built, and says it is
-done only if every one is in the lock file. It stops if either file was not
-sent, and `scripts/check-dependency-controls.py` fails a pull request that drops
-them.
+script also reads the versions back from what the server built. It updates one
+function at a time and goes on only when that one runs its new code and holds
+exactly the packages in the lock file. It stops if either file was not sent, and
+`scripts/check-dependency-controls.py` fails a pull request that drops them.
 
 ## Accounts
 
@@ -285,8 +285,8 @@ The database independently enforces the important facts:
 
 - **Only configured Albus app ids are accepted.** A valid RevenueCat signature
   from another app in the same provider project still grants nothing.
-- **Only allowlisted product ids grant a tier.** The mapping is server-only and
-  currently empty, so an unconfigured payment system grants nothing.
+- **Only allowlisted product ids grant a tier.** The mapping is server-only, and
+  a product that is not in it grants nothing.
 - **Sandbox purchases grant nothing** in both the Edge Function and SQL unless
   an explicit test-project switch is enabled.
 - **Event ids and times are persisted.** Replays and older events are ignored;
@@ -307,8 +307,9 @@ lives outside the repo:
 2. RevenueCat: connect the app. The client logs in with the Supabase user id,
    lowercased. Leave restore behaviour on the default, **Transfer to new App
    User ID** for legacy-account restores. New Apple sign-ins recover the same
-   account on a new phone. If a signed transfer does occur, `transfer_subscriptions`
-   still moves the plan, and the usage tied to it counts for the new holder.
+   account on a new phone. If a signed transfer does occur,
+   `transfer_verified_subscriptions` still moves the plan, and the usage tied to
+   it counts for the new holder.
 3. RevenueCat → Integrations → Webhooks: point at
    `https://<project>.functions.supabase.co/revenuecat-webhook`; configure both
    `REVENUECAT_WEBHOOK_SECRET` (the Authorization header) and

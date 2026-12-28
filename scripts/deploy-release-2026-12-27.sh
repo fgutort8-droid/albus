@@ -18,10 +18,12 @@
 #
 # Before anything, it checks that GitHub's main holds exactly what was
 # reviewed, that the project lacks this one database change and no other, and
-# that both functions are live with their sign-in check on. After, it checks
-# with one read-only query that every piece of the change is in place, that
-# each function is live and refuses a request with no sign-in, and that the
-# packages built into each one have the versions in the lock file.
+# that both functions are live, with their sign-in check on, and run. After the
+# database change, it checks with one read-only query that every piece of it is
+# in place. Then it updates one function at a time: grade is not touched until
+# breakdown is live, refuses a request with no sign-in, runs its new code, and
+# holds the package versions in the lock file. Then grade has to pass the same
+# checks.
 #
 # It asks for the albus-setup access token (typing is hidden) instead of using
 # the login saved on this Mac, which belongs to the OLD project, and refuses the
@@ -36,9 +38,9 @@ URL="https://$REF.supabase.co"
 CHANGE=20261227230000
 FUNCTIONS='breakdown grade'
 # Every migration file's name and contents on main, as reviewed.
-MIGRATIONS_DIGEST=424e543de662b616e495f0ad46006e9ed196edf213f82f878c88ade60a916e9b
+MIGRATIONS_DIGEST=1b9184f9d13ba142525633b7ef826402762615fc4d603bf24ac945cee89b0fef
 # config.toml and every function source file on main, as reviewed.
-SOURCE_DIGEST=3217298971355d1488462034810f12b462b63fd10b96c049765f4c884cce3def
+SOURCE_DIGEST=59993d79d9e42478add1435b28b9d53c9ebeb947af3d37bfeedb1a6d14b92224
 DRY_RUN=${DRY_RUN:-1}
 case "$DRY_RUN" in 0|1) ;; *) echo 'DRY_RUN must be 0 or 1'; exit 1;; esac
 stop() { echo "STOPPED: $*; no later step ran." >&2; exit 1; }
@@ -175,11 +177,11 @@ PY
 BEFORE_STATE='test_plans_end=false history_stays=false tables_locked=false spare_rights_gone=false app_can_work=true students_can_reach=false'
 AFTER_STATE='test_plans_end=true history_stays=true tables_locked=true spare_rights_gone=true app_can_work=true students_can_reach=false'
 
-# Both functions, with the gateway's sign-in check on.
-functions_state() { # before|after
+# Each function named, with the gateway's sign-in check on.
+functions_state() { # before|after, function...
   supabase functions list --project-ref "$REF" --output json > "$STAGE/functions.json" </dev/null \
     || stop 'could not read the live functions'
-  python3 - "$STAGE/functions.json" "$1" $FUNCTIONS <<'PY'
+  python3 - "$STAGE/functions.json" "$@" <<'PY'
 import json,sys
 rows=json.load(open(sys.argv[1])) or []
 rows=rows.get('functions',rows.get('rows',[])) if isinstance(rows,dict) else rows
@@ -197,33 +199,66 @@ for name in sys.argv[3:]:
 PY
 }
 
+# Whether a function runs. The 401 for a request with no sign-in comes from
+# Supabase before the function starts, so one that can't start gives it too. An
+# OPTIONS request, the question a browser asks in advance, is passed on without a
+# sign-in, and each function answers it itself: 405, it only takes POST. Just
+# after a deploy the code that was live before may still answer. Only the
+# reviewed code sends the nosniff header, so that is what this waits for. Sets
+# SAID to the last answer.
+runs() { # function, before|after
+  local wait
+  for wait in 0 2 3 5 10 10; do
+    sleep "$wait"
+    rm -f "${STAGE:?}/answer.json" "${STAGE:?}/answer.head"
+    SAID=$(curl -s -D "$STAGE/answer.head" -o "$STAGE/answer.json" -w '%{http_code}' --max-time 30 \
+      -X OPTIONS "$URL/functions/v1/$1" || true)
+    if [ "$SAID" = 405 ] && grep -q METHOD_NOT_ALLOWED "$STAGE/answer.json"; then
+      [ "$2" = after ] || return 0
+      ! grep -qi '^x-content-type-options: *nosniff' "$STAGE/answer.head" || return 0
+      SAID='405 from the code that was live before'
+    fi
+  done
+  return 1
+}
+
 # The versions of the packages inside a function, read back from what Supabase
-# built. Sending the lock file doesn't prove that it was used; this does.
+# built. Sending the lock file doesn't prove that it was used; this does. Part of
+# an answer could hide a wrong version, so the download and the unpacking must
+# not fail, and after a deploy the packages must be the lock file's, all of them
+# and no other: deno unpacks a file whose end is missing without a word.
 packages_state() { # function, before|after
   local status
   rm -f "${STAGE:?}/built"
-  # The token goes in on standard input, so it is on no command line.
+  # The token goes in on standard input, so it is on no command line. A download
+  # cut short has already been answered 200; only curl's own result tells.
   status=$(printf 'header = "Authorization: Bearer %s"\n' "$SUPABASE_ACCESS_TOKEN" \
     | curl -s --max-time 90 --config - -H 'Accept: */*' -o "$STAGE/built" -w '%{http_code}' \
-        "https://api.supabase.com/v1/projects/$REF/functions/$1/body" || true)
-  [ "$status" = 200 ] || { echo "Supabase answered ${status:-nothing} when asked what it built for $1" >&2; return 1; }
+        "https://api.supabase.com/v1/projects/$REF/functions/$1/body") \
+    || { echo "the download of what Supabase built for $1 failed or was cut short" >&2; return 1; }
+  [ "$status" = 200 ] || { echo "Supabase answered $status when asked what it built for $1" >&2; return 1; }
   python3 -I - "$1" "$2" "$STAGE/built" supabase/functions/deno.lock <<'PY'
 import json,re,subprocess,sys
 name,when,built,lock=sys.argv[1:]
 body=open(built,'rb').read()
 if not body.startswith(b'ESZIP'): # compressed with Brotli, which Python can't open
  unpack='import{pipeline}from"node:stream/promises";import{createBrotliDecompress}from"node:zlib";import p from"node:process";await pipeline(p.stdin,createBrotliDecompress(),p.stdout)'
- body=subprocess.run(['deno','eval',unpack],input=body[4:] if body[:4]==b'EZBR' else body,capture_output=True).stdout
-locked={}
-for k in json.load(open(lock))['npm']:
- n,_,v=k.rpartition('@'); locked.setdefault(n,set()).add(v.split('_')[0])
+ unpacked=subprocess.run(['deno','eval',unpack],input=body[4:] if body[:4]==b'EZBR' else body,capture_output=True)
+ if unpacked.returncode: sys.exit('what Supabase built for '+name+' could not be unpacked')
+ body=unpacked.stdout
+lock=json.load(open(lock)); locked=set(lock['npm'])
 # Each package's name is stored with its length in front, so text that only
 # mentions a package is not counted.
 found={m.group(0).decode() for m in re.finditer(rb'(?:@[a-z0-9._-]+/)?[a-z0-9._-]+@\d+\.\d+\.\d+[\w.+-]*',body)
        if m.start()>3 and int.from_bytes(body[m.start()-4:m.start()],'big')==len(m.group(0))}
 if not found: sys.exit('no package versions could be read in what Supabase built for '+name)
-odd=sorted(f for f in found if f.rpartition('@')[2] not in locked.get(f.rpartition('@')[0],()))
+# What is live before was built without the lock file, so then only the packages
+# the code imports have to be there, in any version.
+imported={s[4:].rpartition('@')[0] for s in lock['specifiers'] if s.startswith('npm:')}
+absent=sorted(imported-{f.rpartition('@')[0] for f in found} if when=='before' else locked-found)
+odd=sorted(found-locked)
 if odd and when=='after': sys.exit(name+' holds package versions that are not in the lock file: '+', '.join(odd))
+if absent: sys.exit('some packages could not be found in what Supabase built for '+name+': '+', '.join(absent))
 print(name+': '+str(len(found))+' packages inside, '+(str(len(odd))+' of them not the version in the lock file' if odd else 'each the version in the lock file'))
 PY
 }
@@ -238,15 +273,17 @@ else
   [ "$STATE" = "$BEFORE_STATE" ] || stop 'the database is not what this change was written against; tell Claude'
   echo "Pending: $CHANGE (test plans, usage history, table security and unused rights)."
 fi
-functions_state before || stop 'the functions are not as expected; tell Claude'
+functions_state before $FUNCTIONS || stop 'the functions are not as expected; tell Claude'
 # Asked now as well, so an answer this cannot read stops it before any change.
 for name in $FUNCTIONS; do
+  runs "$name" before || stop "$name is live but does not run: asked for its own 405, the last answer was $SAID; tell Claude"
+  echo "$name: runs."
   packages_state "$name" before || stop "could not read the package versions inside $name; tell Claude"
 done
 
 if [ "$DRY_RUN" = 1 ]; then
   [ -z "$PENDING" ] || echo "[dry run] would apply $CHANGE, then check the database with a read-only query"
-  echo "[dry run] would deploy $FUNCTIONS from main, then check that each refuses a request with no sign-in and holds the package versions in the lock file"
+  echo "[dry run] would deploy $FUNCTIONS from main, one at a time, and check that each refuses a request with no sign-in, runs its new code, and holds the package versions in the lock file"
   echo 'DRY RUN FINISHED: nothing was changed.'
   exit 0
 fi
@@ -262,27 +299,28 @@ read_state 'the database change is applied, but the check could not run; tell Cl
 echo "After: $STATE"
 [ "$STATE" = "$AFTER_STATE" ] || stop 'the database change is applied, but the database is not as reviewed; tell Claude'
 
+# One function from start to finish before the next: a fault found in the first
+# leaves the other as it was.
 for name in $FUNCTIONS; do
   supabase functions deploy "$name" --project-ref "$REF" --use-api </dev/null 2>&1 | tee "$STAGE/deploy.log" \
-    || stop "$name did not deploy; the database change is in place and running this again is safe"
+    || stop "$name did not deploy; everything before it is in place and checked, and running this again is safe"
   # The tool only warns when it cannot send one of these.
   for file in deno.json deno.lock; do
     grep -qxF "Uploading asset ($name): supabase/functions/$file" "$STAGE/deploy.log" \
       || stop "$name was deployed without $file, so its package versions are not the reviewed ones; tell Claude before anything else"
   done
-done
-functions_state after || stop 'the functions deployed, but not as reviewed; tell Claude before anything else'
-for name in $FUNCTIONS; do
+  functions_state after "$name" || stop "$name deployed, but not as reviewed; tell Claude before anything else"
   rm -f "${STAGE:?}/answer.json"
   STATUS=$(curl -s -o "$STAGE/answer.json" -w '%{http_code}' --max-time 30 -X POST "$URL/functions/v1/$name" \
     -H 'Content-Type: application/json' -d '{}' || true)
   [ "$STATUS" = 401 ] \
-    || stop "deployed, but $name answered $STATUS to a request with no sign-in (expected 401); tell Claude before anything else"
+    || stop "$name deployed, but answered $STATUS to a request with no sign-in (expected 401); tell Claude before anything else"
   echo "$name: refuses a request with no sign-in (401), as it should."
-done
-for name in $FUNCTIONS; do
+  runs "$name" after \
+    || stop "$name deployed, but its new code does not run: asked for its own 405, the last answer was $SAID; tell Claude before anything else"
+  echo "$name: runs its new code."
   packages_state "$name" after \
-    || stop "both functions are deployed and passed the checks before this one, but the package versions inside $name are not confirmed; tell Claude"
+    || stop "$name deployed and passed the checks before this one, but the package versions inside it are not confirmed; tell Claude before anything else"
 done
 echo 'DONE: the database change is in place, and plans and marking run the code on main.'
 echo 'Next: bash ~/Developer/albus-checkup/check-live-server.sh'
