@@ -32,22 +32,25 @@ struct WorkExtractorTests {
     @Test("text that only starts like a rich-text file is read as written", arguments: [
         #"{\rtfm} is what they told me. Here is my essay."#,
         #"{\rtf is how such a file starts. My essay is about them."#,
+        #"{\rtf} and {\rtf1 are both seen. My essay is about the difference."#,
     ])
     func startsLikeRichText(text: String) async throws {
         #expect(try await read(text, as: "essay.md") == text)
     }
 
-    @Test("a rich-text file with no words says so instead of being marked")
-    func emptyRichText() async {
+    @Test("a rich-text file with no words says so instead of being marked, whatever its name",
+          arguments: ["empty.rtf", "empty.txt"])
+    func emptyRichText(name: String) async {
         await #expect(throws: WorkExtractor.Failure.empty) {
-            _ = try await read(#"{\rtf1\ansi\deff0 }"#, as: "empty.rtf")
+            _ = try await read(#"{\rtf1\ansi\deff0 }"#, as: name)
         }
     }
 
-    @Test("a rich-text file cut short can't be read, and its codes aren't marked")
-    func brokenRichText() async {
+    @Test("a rich-text file cut short can't be read, and its codes aren't marked, whatever its name",
+          arguments: [#"{\rtf1\ansi\deff0 The tide tu"#, #"{\rtf1"#], ["essay.rtf", "essay.txt"])
+    func brokenRichText(contents: String, name: String) async {
         await #expect(throws: WorkExtractor.Failure.unreadable) {
-            _ = try await read(#"{\rtf1\ansi\deff0 The tide tu"#, as: "essay.rtf")
+            _ = try await read(contents, as: name)
         }
     }
 }

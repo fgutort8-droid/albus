@@ -84,9 +84,12 @@ enum WorkExtractor {
                 documentAttributes: nil
             ).string
             // Ordinary text can start with those five characters too. When no
-            // words come out, only a file named .rtf is taken for a broken or
-            // empty one.
-            let isRichText = words?.isEmpty == false || url.pathExtension.lowercased() == "rtf"
+            // words come out, the file is taken for a broken or empty one of
+            // these only if it is named .rtf, or goes on as they do: a version
+            // number, and then at once a code, a brace or the end.
+            let isRichText = words?.isEmpty == false
+                || url.pathExtension.lowercased() == "rtf"
+                || plain?.range(of: #"^\{\\rtf[0-9]+\s*([\\{}]|$)"#, options: .regularExpression) != nil
             string = isRichText ? words : plain
         }
         guard let string else { throw Failure.unreadable }
