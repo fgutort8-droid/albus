@@ -67,75 +67,18 @@ enum WorkExtractor {
             return try await text(fromPDF: url)
         }
 
-        // Plain text, markdown and anything else that is really just
-        // characters. Word and Pages files are zip containers and are not
+        // Plain text, markdown, rtf-as-text and anything else that is really
+        // just characters. Word and Pages files are zip containers and are not
         // handled — the student is told to export or paste rather than being
         // given a page of XML to look at.
-        guard let data = try? Data(contentsOf: url) else { throw Failure.unreadable }
-        // The name decides, on purpose. An essay in a .txt file can be about rich
-        // text and look like it, and nothing in it tells the two apart for sure.
-        // A file named .rtf that doesn't start like one is plain text as well.
-        // Only white space or a byte-order mark can come before that start.
-        let start = data.drop { $0 <= UInt8(ascii: " ") || [0xEF, 0xBB, 0xBF].contains($0) }
-        let isRichText = url.pathExtension.lowercased() == "rtf"
-            && start.starts(with: Data(#"{\rtf"#.utf8))
-        let string: String?
-        if isRichText {
-            // The words, without the formatting codes around them, which would
-            // be marked as if the student wrote them. A broken file gives
-            // nothing, and the student is asked to paste the text.
-            string = try? NSAttributedString(
-                data: withoutRawPictures(start),
-                options: [.documentType: NSAttributedString.DocumentType.rtf],
-                documentAttributes: nil
-            ).string
-        } else {
-            string = String(data: data, encoding: .utf8)
-                ?? String(data: data, encoding: .isoLatin1)
-        }
-        guard let string else { throw Failure.unreadable }
+        guard let data = try? Data(contentsOf: url),
+              let string = String(data: data, encoding: .utf8)
+                        ?? String(data: data, encoding: .isoLatin1)
+        else { throw Failure.unreadable }
 
-        // Some programs put a byte-order mark before a text, or a zero or another
-        // control code after it. None of them is a word of the student's.
-        let padding = CharacterSet(charactersIn: "\0"..."\u{1F}").union(["\u{FEFF}"])
-        let cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines.union(padding))
+        let cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { throw Failure.empty }
         return cleaned
-    }
-
-    /// A rich-text file can hold a picture byte for byte: `\binN`, one space at
-    /// most, and then N bytes. The system's reader doesn't know that code. It
-    /// takes a brace among those bytes for one of the file's own, and the words
-    /// after the picture are lost. So it gets the file with those bytes left out.
-    private static func withoutRawPictures(_ data: Data) -> Data {
-        let code = Data(#"\bin"#.utf8)
-        guard data.range(of: code) != nil else { return data }
-        return data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Data in
-            var kept = Data(capacity: bytes.count)
-            var position = 0
-            var copied = 0
-            while position < bytes.count {
-                guard bytes[position] == UInt8(ascii: "\\") else { position += 1; continue }
-                let digits = bytes[position...].starts(with: code)
-                    ? bytes[(position + code.count)...].prefix { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
-                    : bytes[position..<position]
-                guard !digits.isEmpty else {
-                    // What follows a backslash goes with it, another one too.
-                    position += 2
-                    continue
-                }
-                kept.append(contentsOf: bytes[copied..<position])
-                kept.append(contentsOf: #"\bin0 "#.utf8)
-                var picture = bytes[digits.endIndex...]
-                if picture.first == UInt8(ascii: " ") { picture = picture.dropFirst() }
-                // More than the file holds means that it was cut short.
-                let length = Int(String(decoding: digits, as: UTF8.self)) ?? bytes.count
-                position = picture.dropFirst(length).startIndex
-                copied = position
-            }
-            kept.append(contentsOf: bytes[copied...])
-            return kept
-        }
     }
 
     private static func text(fromPDF url: URL) async throws -> String {

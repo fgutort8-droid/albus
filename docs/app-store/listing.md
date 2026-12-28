@@ -12,10 +12,10 @@ reviewer is asked to do changed. The build after it, 1.0 (8), adds only the
 removal of other companies' logos from the study tools (26 December): each tool
 is now its name and one line about it. The description and the review notes
 never mentioned the logos, so their text is the same. Build 1.0 (9) changes the
-wording of the AI permission, reads a rich-text file as text, and mends one tool's
-address; the review notes gained a fuller last sentence about deleting the account
-(27 December), and nothing a reviewer is asked to do changed. If anything else is
-in the submitted build, re-check the review notes against it.
+wording of the AI permission and mends one tool's address; the review notes gained
+a fuller last sentence about deleting the account (27 December), and nothing a
+reviewer is asked to do changed. If anything else is in the submitted build,
+re-check the review notes against it.
 
 Text in a code block is ready to paste into App Store Connect. Lengths were
 counted, not estimated.
