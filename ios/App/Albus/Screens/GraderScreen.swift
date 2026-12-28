@@ -286,21 +286,13 @@ struct GraderScreen: View {
         }
         .photosPicker(isPresented: $workPhotoPicking, selection: $photo, matching: .images)
         .photosPicker(isPresented: $rubricPhotoPicking, selection: $rubricPhoto, matching: .images)
-        .onChange(of: editingRubric?.id) { _, opened in
-            // A photo still being read must not replace what is being written.
-            if opened != nil { rubricScan.clear() }
-        }
         // A choice of criteria belongs to the rubric it was made on.
         .onChange(of: chosenRubric?.id) { leftOutCriteria = [] }
         .onChange(of: rubricPhoto) { _, item in
             guard let item else { return }
             rubricPhoto = nil // so that the same photo can be chosen once more
-            // Taken here, not inside the task, so opening the editor at once drops it.
-            let scanned = rubricScan.words { try await item.loadTransferable(type: Data.self) }
-            Task {
-                switch await scanned.value {
-                case nil:
-                    return // the student has moved on
+            rubricScan.words { try await item.loadTransferable(type: Data.self) } use: { scanned in
+                switch scanned {
                 case .failure:
                     syncFailure = "No words found in that photo of the rubric. Try one in good light with the page flat, or paste it."
                 case .success(let text):
@@ -310,7 +302,7 @@ struct GraderScreen: View {
                     var draft = RubricDraft.empty
                     draft.body = text.cappedForServer(Rubric.maxBodyCharacters)
                     draft.name = "Photographed rubric"
-                    editingRubric = draft
+                    edit(draft)
                 }
             }
         }
@@ -618,7 +610,7 @@ struct GraderScreen: View {
             // rubric added here is a real saved rubric rather than a one-off
             // that vanishes after marking.
             importRow("Type or paste a rubric", "Saved for next time", "doc.text") {
-                whenRoomForRubric { editingRubric = .empty }
+                whenRoomForRubric { edit(.empty) }
             }
             importRow("Choose a photo of a rubric", "From a handout or the board", "photo") {
                 whenRoomForRubric { rubricPhotoPicking = true }
@@ -651,7 +643,7 @@ struct GraderScreen: View {
     /// button then marks.
     private func afterRubric() {
         if needsTotal, let rubric = chosenRubric ?? chosenAssignment?.rubric {
-            editingRubric = RubricDraft(rubric)
+            edit(RubricDraft(rubric))
         } else {
             startMarking()
         }
@@ -713,6 +705,13 @@ struct GraderScreen: View {
     static func criteriaToMark(count: Int, leftOut: Set<Int>) -> [Int]? {
         guard count > 1, !leftOut.isEmpty else { return nil }
         return (0..<count).filter { !leftOut.contains($0) }
+    }
+
+    /// The only way into the rubric editor. A photo still being read is dropped
+    /// at once, so it can't replace what is being written.
+    private func edit(_ draft: RubricDraft) {
+        rubricScan.clear()
+        editingRubric = draft
     }
 
     /// Runs `start` when the plan has room for one more rubric. When it has
@@ -1227,6 +1226,7 @@ struct GraderScreen: View {
         // is not saved: it would land among whoever's tasks the phone holds now.
         let accountGeneration = accountDeletion.generation
         let localGeneration = localAccount.generation
+        rubricScan.clear() // no editor may open over the marking
         stage = .marking
         failure = nil
 

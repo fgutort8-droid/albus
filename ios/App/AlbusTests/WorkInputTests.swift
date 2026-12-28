@@ -249,23 +249,26 @@ struct WorkInputTests {
         let scan = WorkInput()
         let slow = picture(of: "Older rubric"), quick = picture(of: "Newer rubric")
         let arrives = Gate(), asked = Gate()
+        var used: [Result<String, WorkExtractor.Failure>] = []
 
         let older = scan.words {
             asked.open()
             await arrives.wait()
             return olderCanBeRead ? slow : nil
-        }
+        } use: { used.append($0) }
         await asked.wait()
-        let newer = await scan.words { quick }.value
+        await scan.words { quick } use: { used.append($0) }.value
         arrives.open()
+        await older.value
 
-        #expect(await older.value == nil)
-        #expect(newer == .success("Newer rubric"))
+        #expect(used == [.success("Newer rubric")])
     }
 
     @Test("a rubric photo says when it can't be read")
     func rubricPhotoFails() async {
-        #expect(await WorkInput().words { nil }.value == .failure(.unreadable))
+        var used: [Result<String, WorkExtractor.Failure>] = []
+        await WorkInput().words { nil } use: { used.append($0) }.value
+        #expect(used == [.failure(.unreadable)])
     }
 
     @Test("a rubric photo is dropped by what happens right after choosing it, before it has loaded")
@@ -273,22 +276,48 @@ struct WorkInputTests {
         let scan = WorkInput()
         let photo = picture(of: "Some rubric")
         var loads = 0
+        var used: [String] = []
 
-        let overtaken = scan.words { loads += 1; return photo }
-        let chosenNext = scan.words { loads += 1; return photo }
+        let overtaken = scan.words { loads += 1; return photo } use: { _ in used.append("overtaken") }
+        let chosenNext = scan.words { loads += 1; return photo } use: { _ in used.append("next") }
         #expect(loads == 0, "neither has started to load yet")
-        #expect(await overtaken.value == nil)
-        #expect(await chosenNext.value == .success("Some rubric"))
+        await overtaken.value
+        await chosenNext.value
+        #expect(used == ["next"])
 
-        let dropped = scan.words { photo }
+        let dropped = scan.words { photo } use: { _ in used.append("dropped") }
         scan.clear() // what opening the editor does
-        #expect(await dropped.value == nil)
+        await dropped.value
+        #expect(used == ["next"])
     }
 
-    @Test("opening the rubric editor drops a photo still being read")
+    @Test("a rubric photo is used in the step that finishes it, so nothing can come between", arguments: [true, false])
+    func usedAsItFinishes(canBeRead: Bool) async {
+        let scan = WorkInput()
+        let photo = canBeRead ? picture(of: "Some rubric") : nil
+        var used = 0, finished = 0
+
+        let reading = scan.words { photo } use: { _ in
+            used += 1
+            finished += scan.isReading ? 0 : 1
+        }
+        while scan.isReading {
+            #expect(used == 0)
+            await Task.yield()
+        }
+        #expect(used == 1 && finished == 1, "no moment in which it is finished and not used yet")
+        await reading.value
+        #expect(used == 1)
+    }
+
+    @Test("every way into the rubric editor drops a photo still being read, at once")
     func theEditorDropsALatePhoto() throws {
-        #expect(try Self.screen().contains("if opened != nil { rubricScan.clear() }"))
-        #expect(try Self.screen().contains("let scanned = rubricScan.words {"),
-                "the choice is taken before anything else can happen")
+        let screen = try Self.screen()
+        #expect(screen.contains("rubricScan.clear()\n        editingRubric = draft\n"))
+        #expect(screen.components(separatedBy: "editingRubric = ").count - 1 == 1,
+                "nothing else opens the editor")
+        #expect(screen.contains("rubricScan.clear() // no editor may open over the marking\n        stage = .marking\n"))
+        #expect(screen.components(separatedBy: " edit(").count - 1 == 4,
+                "the function, an empty rubric, one without a total, and a photographed one")
     }
 }

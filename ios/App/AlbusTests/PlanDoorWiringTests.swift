@@ -61,7 +61,7 @@ struct PlanDoorWiringTests {
           arguments: [("RubricsScreen.swift", "editing = .empty"),
                       ("RubricsScreen.swift", "RubricWriter.duplicate("),
                       ("AddTaskSheet.swift", "creatingRubric = .empty"),
-                      ("GraderScreen.swift", "editingRubric = .empty"),
+                      ("GraderScreen.swift", "edit(.empty)"),
                       ("GraderScreen.swift", "rubricPhotoPicking = true")])
     func newRubricAsksFirst(file: String, action: String) throws {
         let opens = Self.contexts(of: action, in: try Self.source(file))

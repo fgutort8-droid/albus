@@ -32,7 +32,6 @@ final class WorkInput {
     private(set) var failedPhoto = false
 
     private var reading: Task<Void, Never>?
-    private var clears = 0
 
     /// True from the moment a file or photo is chosen: a photo may have to come
     /// from iCloud before it can be read.
@@ -53,20 +52,22 @@ final class WorkInput {
 
     /// Reads the photo that `load` brings, or shows that it couldn't.
     @discardableResult
-    func readPhoto(_ load: @escaping @MainActor () async throws -> Data?) -> Task<Void, Never> {
-        read(isPhoto: true) {
+    func readPhoto(_ load: @escaping @MainActor () async throws -> Data?,
+                   then done: @escaping @MainActor () -> Void = {}) -> Task<Void, Never> {
+        read(isPhoto: true, {
             guard let data = try await load(), let image = UIImage(data: data) else {
                 throw WorkExtractor.Failure.unreadable
             }
             return ("Photo of your work", .image(image))
-        }
+        }, then: done)
     }
 
     /// Puts the words of a file or photo in the box, unless the student has done
     /// something else since: that counts then, and this changes nothing any more.
     @discardableResult
     func read(isPhoto: Bool,
-              _ chosen: @escaping @MainActor () async throws -> (label: String, source: WorkExtractor.Source))
+              _ chosen: @escaping @MainActor () async throws -> (label: String, source: WorkExtractor.Source),
+              then done: @escaping @MainActor () -> Void = {})
         -> Task<Void, Never> {
         useTheBox()
         let task = Task {
@@ -83,27 +84,26 @@ final class WorkInput {
                 failure = (error as? WorkExtractor.Failure) ?? .unreadable
                 failedPhoto = isPhoto
             }
+            // In the same step as the check above, so nothing can come between.
+            done()
         }
         reading = task
         return task
     }
 
-    /// The words of a photo that is not the work: a rubric's. The value is nil
-    /// when another photo was chosen since, or `clear` was called: this one no
-    /// longer counts, whether it could be read or not.
+    /// Reads a photo that is not the work: a rubric's. `use` gets its words, or
+    /// why it couldn't be read. It is never called once another photo was chosen
+    /// or `clear` was called: this one no longer counts, however far it had got.
     ///
     /// The choice is taken before this returns, so whatever happens next is
     /// after it, also before the photo has started to load.
-    func words(ofPhoto load: @escaping @MainActor () async throws -> Data?)
-        -> Task<Result<String, WorkExtractor.Failure>?, Never> {
+    @discardableResult
+    func words(ofPhoto load: @escaping @MainActor () async throws -> Data?,
+               use: @escaping @MainActor (Result<String, WorkExtractor.Failure>) -> Void)
+        -> Task<Void, Never> {
         clear()
-        let mine = clears
-        let reading = readPhoto(load)
-        return Task {
-            await reading.value
-            guard clears == mine else { return nil }
-            if let failure { return .failure(failure) }
-            return .success(text)
+        return readPhoto(load) { [self] in
+            use(failure.map { .failure($0) } ?? .success(text))
         }
     }
 
@@ -117,7 +117,6 @@ final class WorkInput {
 
     /// Empties everything for the next piece of work.
     func clear() {
-        clears += 1
         useTheBox()
         text = ""
         label = nil
