@@ -9,12 +9,24 @@ import Foundation
 @MainActor
 enum PurchaseFlow {
 
+    /// One sentence about a purchase or a restore, and what kind of news it is.
+    struct Notice: Equatable {
+        enum Tone { case problem, waiting, good }
+        let text: String
+        var tone: Tone = .problem
+
+        init(_ text: String, tone: Tone = .problem) {
+            self.text = text
+            self.tone = tone
+        }
+    }
+
     enum BuyResult: Equatable {
         /// The server reports the plan that was bought.
         case unlocked
         /// Something the student should read: a failure, a pending approval,
         /// or a plan that is on its way.
-        case message(String)
+        case message(Notice)
         /// The student closed Apple's sheet. Nothing to say.
         case nothing
     }
@@ -31,7 +43,7 @@ enum PurchaseFlow {
             // Apple moves a subscriber down a level at their next renewal,
             // not now, so there is nothing to wait for.
             if option.tier < before {
-                return .message("You'll move to \(name(option.tier)) at your next renewal.")
+                return .message(Notice("You'll move to \(name(option.tier)) at your next renewal.", tone: .waiting))
             }
             if await entitlements.waitForPaidPlan(atLeast: option.tier,
                                                   attempts: attempts, interval: interval) {
@@ -40,14 +52,15 @@ enum PurchaseFlow {
             }
             // The webhook retries for hours, so a slow one still lands. Saying
             // "failed" here would send a student who paid to buy again.
-            return .message("Payment done. Albus hasn't confirmed \(name(option.tier)) yet. "
-                            + "Check your plan again shortly.")
+            return .message(Notice("Payment done. Albus hasn't confirmed \(name(option.tier)) yet. "
+                                   + "Check your plan again shortly."))
         case .pending:
-            return .message("Waiting for approval. \(name(option.tier)) switches on once it's approved.")
+            return .message(Notice("Waiting for approval. \(name(option.tier)) switches on once it's approved.",
+                                   tone: .waiting))
         case .cancelled:
             return .nothing
         case .failed(let message):
-            return .message(message)
+            return .message(Notice(message))
         }
     }
 
@@ -57,17 +70,17 @@ enum PurchaseFlow {
     static func restore(purchases: PurchaseService,
                         entitlements: EntitlementService,
                         attempts: Int = 10,
-                        interval: Duration = .seconds(2)) async -> String {
+                        interval: Duration = .seconds(2)) async -> Notice {
         switch await purchases.restore() {
         case .restored:
             if await entitlements.waitForPaidPlan(attempts: attempts, interval: interval) {
-                return "Restored. You're on \(name(entitlements.tier))."
+                return Notice("Restored. You're on \(name(entitlements.tier)).", tone: .good)
             }
-            return "Found your subscription. Albus hasn't confirmed your plan yet. Check again shortly."
+            return Notice("Found your subscription. Albus hasn't confirmed your plan yet. Check again shortly.")
         case .nothingToRestore:
-            return "This Apple ID has no active Albus subscription to restore."
+            return Notice("This Apple ID has no active Albus subscription to restore.")
         case .failed(let message):
-            return message
+            return Notice(message)
         }
     }
 

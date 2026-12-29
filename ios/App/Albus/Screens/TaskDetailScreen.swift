@@ -52,14 +52,16 @@ struct TaskDetailScreen: View {
         return Int((seconds / 60).rounded(.up))
     }
 
-    @ViewBuilder private var doesNotFitCard: some View {
+    @ViewBuilder private var doesNotFitBox: some View {
         let copy = Self.doesNotFit(unplaced: unplacedCount, of: steps.count,
                                    minutes: unplacedMinutes, deadline: assignment.deadline)
         if copy.isPast {
-            ProblemCard(title: copy.title, message: copy.message)
+            ProblemBox(title: copy.title, message: copy.message)
         } else {
-            ProblemCard(title: copy.title, message: copy.message) {
-                CardButton(title: "Change study hours") { changingStudyHours = true }
+            ProblemBox(title: copy.title, message: copy.message) {
+                AlbusButton(title: "Change study hours", kind: .white, isSmall: true, hugs: true) {
+                    changingStudyHours = true
+                }
             }
         }
     }
@@ -96,7 +98,6 @@ struct TaskDetailScreen: View {
         StudyTool.suggestions(forPlanOf: assignment)
     }
     private var doneCount: Int { steps.filter { $0.completedAt != nil }.count }
-    private var totalMinutes: Int { steps.reduce(0) { $0 + $1.estimatedMinutes } }
     private var remainingMinutes: Int {
         steps.filter { $0.completedAt == nil }.reduce(0) { $0 + $1.estimatedMinutes }
     }
@@ -111,12 +112,10 @@ struct TaskDetailScreen: View {
     /// mark or change it. Deleting it is still offered.
     private var isRecord: Bool { assignment.isArchived }
 
-    /// What a record says was done, rather than what is left: nothing more
-    /// will be planned for it.
-    private var recordLine: String {
-        let focused = steps.flatMap(\.sessions).reduce(0) { $0 + ($1.focusedSeconds ?? 0) } / 60
-        let done = "\(doneCount) of \(steps.count) steps done"
-        return focused > 0 ? "\(done) · \(DurationText.short(minutes: focused)) focused" : done
+    /// Minutes the timer counted on a record's steps: what was done, rather
+    /// than what is left, since nothing more will be planned for it.
+    private var focusedMinutes: Int {
+        steps.flatMap(\.sessions).reduce(0) { $0 + ($1.focusedSeconds ?? 0) } / 60
     }
 
     var body: some View {
@@ -132,35 +131,63 @@ struct TaskDetailScreen: View {
     }
 
     private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.l) {
-                topBar
-                summary
-                albusNote
-                gradeEntry
-                plan
+        WindowPage(window) {
+            MenuButton(rows: [
+                MenuRow(id: 0, title: "Delete assignment", icon: .trash, isDestructive: true) {
+                    confirmingDelete = true
+                }
+            ]) {
+                Icon.more.image(28).frame(width: Tokens.Space.touch, height: Tokens.Space.touch)
             }
-            .padding(.horizontal, Tokens.Spacing.xl)
-            .padding(.bottom, Tokens.Spacing.xl)
+            .accessibilityLabel("Assignment options")
+        } extra: {
+            if let left = timeLine {
+                Text(left).style(.body.digits)
+            }
+        } content: {
+            if isRecord {
+                EmptyBox("Albus couldn't add this one to your plan", line: "What you did on it is kept here.")
+                instructions
+                markings
+            } else {
+                instructions
+                if steps.isEmpty {
+                    // An empty list, not a warning: nothing has gone wrong yet.
+                    EmptyBox("No steps yet") {
+                        AlbusButton(title: "Add a step", isSmall: true, hugs: true) { addingStep = true }
+                    }
+                } else if isEveryStepDone {
+                    AlbusBox(title: "Every step is done", line: "Hand it in and take the evening back.",
+                             bloom: 1, size: 64)
+                }
+                markIt
+                markings
+            }
+            plan
         }
-        .scrollContentBackground(.hidden)
-        // The design draws its own top row, so the system bar would be a second
-        // one stacked above it.
-        .navigationBarBackButtonHidden()
-        .toolbar(.hidden, for: .navigationBar)
+        // Asked before, not undone after. Nothing here is recoverable, and a
+        // plan represents real work the student did on top of it.
+        .question("Delete this assignment?",
+                  message: "Its plan, scheduled time and saved marking go with it. A marking in progress may still appear in your history. This cannot be undone.",
+                  isPresented: $confirmingDelete,
+                  choices: [
+                      DialogChoice(title: "Delete", kind: .red) {
+                          // Dismiss first: the pop starts before the row
+                          // disappears, so this screen is never asked to lay
+                          // out work that is gone.
+                          dismiss()
+                          coordinator.deleteAssignment(assignment, context: context,
+                                                       focusSession: focusSession,
+                                                       availability: preferences.availability)
+                      },
+                      .cancel("Keep it")
+                  ])
         .sheet(isPresented: $showingPaywall) { PaywallScreen() }
         // A sheet, not a push: this screen already has a destination, and two
         // `isPresented` destinations in one scope route through one of them.
         // Leaving it re-places the week (`NotificationSettingsScreen`).
         .sheet(isPresented: $changingStudyHours) {
-            NavigationStack {
-                Screen { NotificationSettingsScreen() }
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { changingStudyHours = false }
-                        }
-                    }
-            }
+            NotificationSettingsScreen(isSheet: true)
         }
         .sheet(item: $editing) { draft in
             StepEditorSheet(draft: draft) { saved in
@@ -207,145 +234,47 @@ struct TaskDetailScreen: View {
         focusing = coordinator.session(toStart: step, context: context)
     }
 
-    // MARK: - Chrome
+    // MARK: - The window
 
-    private var topBar: some View {
-        HStack(spacing: Tokens.Spacing.m) {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Tokens.Palette.ink)
-                    .frame(width: 34, height: 34)
-                    .background(Tokens.Glass.fill,
-                                in: RoundedRectangle(cornerRadius: Tokens.Radius.control,
-                                                     style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous)
-                            .strokeBorder(Tokens.Glass.stroke, lineWidth: 1)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back to home")
+    private var isEveryStepDone: Bool { !steps.isEmpty && doneCount == steps.count }
 
-            Text("HOME")
-                .font(Tokens.Typography.label)
-                .tracking(Tokens.Tracking.sectionHeader)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-
-            Spacer()
-
-            Menu {
-                Button("Delete assignment", systemImage: "trash", role: .destructive) {
-                    confirmingDelete = true
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Tokens.Palette.ink)
-                    .frame(width: 34, height: 34)
-                    .accessibilityLabel("Assignment options")
-                    .background(Tokens.Glass.fill,
-                                in: RoundedRectangle(cornerRadius: Tokens.Radius.control,
-                                                     style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous)
-                            .strokeBorder(Tokens.Glass.stroke, lineWidth: 1)
-                    }
-            }
-            .accessibilityLabel("Assignment options")
+    /// The task's own page wears its course's colour, and its plant grows a
+    /// leaf for each step.
+    private var window: WindowLook {
+        let day = DeadlineText.day(assignment.deadline)
+        let due = assignment.deadline < .now ? "Overdue · \(day)" : "Due \(day)"
+        var lines = ["\(assignment.course?.displayName ?? "General") · \(due)"]
+        if isRecord, let rubric = assignment.rubric {
+            lines.append("Marked against \(rubric.name)")
+        } else if assignment.priorityValue == .high {
+            lines.append("High priority")
         }
-        .padding(.top, Tokens.Spacing.s)
-        // Asked before, not undone after. Nothing here is recoverable, and a
-        // plan represents real work the student did on top of it.
-        .confirmationDialog("Delete this assignment?",
-                            isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                // Dismiss first: the pop starts before the row disappears, so
-                // this screen is never asked to lay out work that is gone.
-                dismiss()
-                coordinator.deleteAssignment(assignment, context: context,
-                                             focusSession: focusSession,
-                                             availability: preferences.availability)
-            }
-            Button("Keep it", role: .cancel) {}
-        } message: {
-            Text("Its plan, scheduled time and saved marking go with it. A marking in progress may still appear in your history. This cannot be undone.")
-        }
+        let count = steps.isEmpty ? nil : "\(doneCount) of \(steps.count) steps" + (isRecord ? " done" : "")
+        return WindowLook(
+            tone: .subject(subject),
+            top: .back("Home", label: "Back to home") { dismiss() },
+            title: assignment.title,
+            line: lines.joined(separator: "\n"),
+            boldLine: count,
+            figure: .plant(subject, steps: steps.count, done: doneCount),
+            bottomSpace: 36)
     }
 
-    // MARK: - Summary
-
-    private var summary: some View {
-        SubjectStripeCard(subject: subject) {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
-                CourseTag(code: assignment.course?.displayName ?? "General",
-                          kind: assignment.typeTitle, subject: subject)
-
-                VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-                    Text(assignment.title)
-                        .font(Tokens.Typography.title)
-                        .foregroundStyle(Tokens.Palette.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let notes = assignment.notes, !notes.isEmpty {
-                        Text(notes)
-                            .font(Tokens.Typography.caption)
-                            .foregroundStyle(Tokens.Palette.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                HStack(spacing: Tokens.Spacing.s) {
-                    DeadlineLabel(deadline: assignment.deadline)
-                    if assignment.priorityValue == .high {
-                        MetaDot()
-                        Text("High priority")
-                            .font(Tokens.Typography.micro)
-                            .foregroundStyle(Tokens.Tint.orange.foreground)
-                    }
-                }
-
-                if let rubric = assignment.rubric {
-                    HStack(spacing: Tokens.Spacing.s - 2) {
-                        Image(systemName: "list.bullet.rectangle.portrait")
-                            .font(.system(size: 11, weight: .medium))
-                        Text("Marked against \(rubric.name)")
-                            .font(Tokens.Typography.caption)
-                    }
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-                }
-
-                if !steps.isEmpty {
-                    VStack(spacing: Tokens.Spacing.s) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(isRecord
-                                 ? recordLine
-                                 : "\(doneCount) of \(steps.count) steps · \(DurationText.short(minutes: remainingMinutes)) left of \(DurationText.short(minutes: totalMinutes))")
-                                .font(Tokens.Typography.caption)
-                                .foregroundStyle(Tokens.Palette.inkSecondary)
-                            Spacer()
-                            Text("\(Int(assignment.progress * 100))%")
-                                .font(Tokens.Typography.mono)
-                                .foregroundStyle(Tokens.Palette.ink)
-                        }
-                        ProgressBar(fraction: assignment.progress, tint: subject.color, height: 6)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var albusNote: some View {
+    private var timeLine: String? {
         if isRecord {
-            AlbusNote("Albus couldn't add this one to your plan. **What you did on it is kept here.**")
-        } else if isWritingSteps {
-            AlbusNote("Albus is writing more specific steps. **You can start on these now.**", isBusy: true)
-        } else if steps.isEmpty {
-            // An empty list, not a warning: nothing has gone wrong yet.
-            EmptyLine(title: "No steps yet", actionTitle: "Add a step") { addingStep = true }
-        } else if let next = steps.first(where: { $0.completedAt == nil }) {
-            AlbusNote(naming: next.title, " is next in your plan.", isBusy: true)
-        } else {
-            AlbusNote("Every step is done. **Hand it in** and take the evening back.")
+            return focusedMinutes > 0 ? "\(DurationText.short(minutes: focusedMinutes)) focused" : nil
+        }
+        return remainingMinutes > 0 ? "\(DurationText.short(minutes: remainingMinutes)) left" : nil
+    }
+
+    /// What the student wrote down from the teacher.
+    @ViewBuilder private var instructions: some View {
+        if let notes = assignment.notes, !notes.isEmpty {
+            Text(notes)
+                .style(.body)
+                .foregroundStyle(Tokens.Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .box()
         }
     }
 
@@ -360,359 +289,301 @@ struct TaskDetailScreen: View {
     /// change anything. The gate also meant the second entry point could not
     /// be reached at all in a fresh account, which is why it went so long
     /// without anyone noticing it opened a different grader.
-    @ViewBuilder private var gradeEntry: some View {
-        let previous = assignment.gradings.sorted { $0.createdAt > $1.createdAt }
+    private var markIt: some View {
+        let isMarked = !previousMarkings.isEmpty
+        return RowBox(assignment.rubric?.name ?? "Mark it against a rubric",
+                      line: isMarked ? "Marked before" : nil,
+                      trailing: {
+                          AlbusButton(title: isMarked ? "Mark it again" : "Mark my work",
+                                      kind: isEveryStepDone ? .main : .soft,
+                                      isSmall: true, hugs: true) { grading = true }
+                              .fixedSize()
+                              .accessibilityIdentifier("markMyWork")
+                      })
+    }
 
-        // A record keeps its markings to read, and is not marked again.
-        if !isRecord || !previous.isEmpty {
-        GlassCard {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
-                    VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-                        Text(gradeEyebrow(finished: assignment.isComplete,
-                                          marked: !previous.isEmpty))
-                            .font(Tokens.Typography.overline)
-                            .tracking(Tokens.Tracking.overline)
-                            .foregroundStyle(Tokens.Palette.inkMuted)
-                        if !isRecord {
-                            // The summary card above already names the rubric
-                            // ("Marked against …"); naming it again here repeated it.
-                            Text(assignment.rubric == nil
-                                 ? "Mark it against a rubric"
-                                 : "Mark it against the rubric")
-                                .font(Tokens.Typography.cardTitle)
-                                .foregroundStyle(Tokens.Palette.ink)
-                            Text("Albus reads what you wrote and says what to change, in the order worth changing it.")
-                                .font(Tokens.Typography.caption)
-                                .foregroundStyle(Tokens.Palette.inkSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+    private var previousMarkings: [Grading] {
+        assignment.gradings.sorted { $0.createdAt > $1.createdAt }
+    }
 
-                    if !isRecord {
-                        PrimaryButton(title: previous.isEmpty ? "Mark my work" : "Mark it again") {
-                            grading = true
-                        }
-                        .accessibilityIdentifier("markMyWork")
-                    }
-
-                    if !previous.isEmpty {
-                        VStack(spacing: Tokens.Spacing.xs) {
-                            ForEach(previous) { grade in
-                                Button { viewingGrade = grade } label: {
-                                    HStack {
-                                        Text(grade.createdAt, format: .dateTime.month().day().hour().minute())
-                                            .font(Tokens.Typography.caption)
-                                            .foregroundStyle(Tokens.Palette.inkSecondary)
-                                        Spacer()
-                                        if let score = grade.scoreText {
-                                            Text(score)
-                                                .font(Tokens.Typography.mono)
-                                                .foregroundStyle(Tokens.Palette.accent)
-                                        } else {
-                                            Text("Comments")
-                                                .font(Tokens.Typography.micro)
-                                                .foregroundStyle(Tokens.Palette.inkMuted)
-                                        }
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .foregroundStyle(Tokens.Palette.inkMuted)
-                                    }
-                                    .contentShape(Rectangle())
+    /// Each time this was marked. A record keeps its own to read, and is not
+    /// marked again.
+    @ViewBuilder private var markings: some View {
+        let previous = previousMarkings
+        if !previous.isEmpty {
+            if isRecord { SectionTitle("Marked before") }
+            VStack(spacing: 0) {
+                ForEach(previous) { grade in
+                    Button { viewingGrade = grade } label: {
+                        ListRow(grade.createdAt.formatted(.dateTime.month().day().hour().minute())) {
+                            HStack(spacing: 14) {
+                                if let score = grade.scoreText {
+                                    Text(score)
+                                        .style(.bodyBold.digits)
+                                        .foregroundStyle(Tokens.Palette.ink)
+                                } else {
+                                    Text("Comments")
+                                        .style(.body)
+                                        .foregroundStyle(Tokens.Palette.grey)
                                 }
-                                .buttonStyle(.plain)
+                                RowArrow()
                             }
                         }
                     }
+                    .buttonStyle(PressStyle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .box(isTight: true)
         }
-        }
-    }
-
-    /// What the card calls itself, which depends on where the work has got to.
-    private func gradeEyebrow(finished: Bool, marked: Bool) -> String {
-        if marked { return "MARKED BEFORE" }
-        return finished ? "FINISHED" : "WHEN YOU HAVE A DRAFT"
     }
 
     // MARK: - Plan
 
     @ViewBuilder private var plan: some View {
         if !steps.isEmpty {
-            SectionHeader(label: isRecord ? "Steps" : "Albus's plan", count: steps.count) {
-                HStack(spacing: Tokens.Spacing.m) {
-                    Text(DurationText.short(minutes: totalMinutes))
-                        .font(Tokens.Typography.mono)
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                    if !isRecord {
-                    Menu {
-                        Button("Add a step", systemImage: "plus") { addingStep = true }
-                        if steps.count > 1 {
-                            Button("Reorder", systemImage: "arrow.up.arrow.down") {
-                                // The reorder sheet holds these steps: they stay.
-                                coordinator.claim(assignment)
-                                reordering = true
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Tokens.Palette.inkSecondary)
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Edit plan")
-                    }
-                }
+            if isRecord {
+                SectionTitle("Steps")
+            } else {
+                SectionTitle("Albus's plan") { editPlan }
             }
-            .padding(.top, Tokens.Spacing.xs)
 
+            if isWritingSteps {
+                AlbusBox(title: "Albus is writing more specific steps", line: "You can start on these now.",
+                         titleStyle: .bodyStrong)
+            }
             if unplacedCount > 0 {
                 // Said plainly rather than hidden: the student needs to move the
                 // deadline, cut scope, or study more hours, and none of those
                 // decisions are the app's to make quietly.
-                doesNotFitCard
-                    .padding(.top, Tokens.Spacing.xs)
+                doesNotFitBox
             }
 
             // Usable from the first moment, even while the AI is still
             // writing steps of its own.
-            VStack(spacing: 0) {
-                let tools = toolsByStep
-                ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                    StepRow(
-                        step: step,
-                        tools: tools[step.id] ?? [],
-                        number: index + 1,
-                        isLast: index == steps.count - 1,
-                        isNext: step.id == nextStepID,
-                        isExpanded: expanded == step.id,
-                        isReadOnly: isRecord,
-                        subject: subject,
-                        onToggleDone: {
-                            coordinator.setCompleted(step, step.completedAt == nil, context: context,
-                                     availability: preferences.availability)
-                        },
-                        onStartSession: { start(step) },
-                        onEdit: {
-                            // The editor holds this step: it stays.
-                            coordinator.claim(assignment)
-                            editing = StepDraft(step)
-                        },
-                        onTap: {
-                            withAnimation(Tokens.Motion.quick) {
-                                expanded = expanded == step.id ? nil : step.id
-                            }
+            let tools = toolsByStep
+            ForEach(stepGroups) { group in
+                if group.isOpen, let (index, step) = group.steps.first {
+                    StepBox(step: step, number: index + 1, tools: tools[step.id] ?? [],
+                            isNext: step.id == nextStepID, isReadOnly: isRecord,
+                            onToggleDone: { toggleDone(step) },
+                            onStartSession: { start(step) },
+                            onEdit: { edit(step) },
+                            onTap: { tap(step) })
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(group.steps, id: \.step.id) { index, step in
+                            StepLine(step: step, number: index + 1, isReadOnly: isRecord,
+                                     onToggleDone: { toggleDone(step) },
+                                     onTap: { tap(step) })
                         }
-                    )
+                    }
+                    .box(isTight: true)
                 }
             }
         }
+    }
+
+    private var editPlan: some View {
+        var rows = [MenuRow(id: 0, title: "Add a step", icon: .plus) { addingStep = true }]
+        if steps.count > 1 {
+            rows.append(MenuRow(id: 1, title: "Reorder", icon: .reorder) {
+                // The reorder sheet holds these steps: they stay.
+                coordinator.claim(assignment)
+                reordering = true
+            })
+        }
+        return MenuButton(rows: rows) {
+            Icon.more.image(26).frame(width: Tokens.Space.touch, height: Tokens.Space.touch)
+        }
+        .accessibilityLabel("Edit plan")
+    }
+
+    /// Steps in a row share a box; the one to do now, and one the student
+    /// opened, each have their own.
+    private struct StepGroup: Identifiable {
+        var steps: [(index: Int, step: Subtask)]
+        let isOpen: Bool
+        var id: UUID { steps[0].step.id }
+    }
+
+    private var stepGroups: [StepGroup] {
+        steps.enumerated().reduce(into: [StepGroup]()) { groups, pair in
+            let isOpen = pair.element.id == nextStepID || pair.element.id == expanded
+            if !isOpen, let last = groups.last, !last.isOpen {
+                groups[groups.count - 1].steps.append((pair.offset, pair.element))
+            } else {
+                groups.append(StepGroup(steps: [(pair.offset, pair.element)], isOpen: isOpen))
+            }
+        }
+    }
+
+    private func toggleDone(_ step: Subtask) {
+        coordinator.setCompleted(step, step.completedAt == nil, context: context,
+                                 availability: preferences.availability)
+    }
+
+    private func edit(_ step: Subtask) {
+        // The editor holds this step: it stays.
+        coordinator.claim(assignment)
+        editing = StepDraft(step)
+    }
+
+    private func tap(_ step: Subtask) {
+        withAnimation(Tokens.Motion.quick) { expanded = expanded == step.id ? nil : step.id }
     }
 
     /// The phone's steps are in place, and the AI's could still replace them.
     private var isWritingSteps: Bool { coordinator.isWritingSteps(assignment) }
 }
 
-/// One step on the rail.
-private struct StepRow: View {
+/// A step's number, or its tick. Tapping it marks the step done, or opens it
+/// again; it is the only thing on a closed row that does.
+private struct StepMark: View {
     let step: Subtask
-    /// Handed down rather than derived here — see `toolsByStep`.
-    let tools: [StudyTool]
     let number: Int
-    let isLast: Bool
-    let isNext: Bool
-    let isExpanded: Bool
+    var isNext = false
+    /// In its own box, where the number is as dark as the title.
+    var isStrong = false
+    let isReadOnly: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let isDone = step.completedAt != nil
+        Button(action: action) {
+            Group {
+                if isDone {
+                    DoneTick()
+                } else {
+                    Text("\(number)")
+                        .style(isStrong ? .boxTitle : .number)
+                        .foregroundStyle(isStrong ? Tokens.Palette.ink : Tokens.Palette.grey)
+                }
+            }
+            .frame(width: 22, alignment: .leading)
+            .contentShape(Rectangle().inset(by: -12))
+        }
+        .buttonStyle(PressStyle())
+        .disabled(isReadOnly)
+        .accessibilityLabel("Step \(number)")
+        .accessibilityValue(isDone ? "Completed" : isNext ? "Next up" : "Not started")
+        .accessibilityHint(isReadOnly ? "" : isDone ? "Double tap to mark as not done" : "Double tap to mark as done")
+    }
+}
+
+/// One closed step: a line in a box of them.
+private struct StepLine: View {
+    let step: Subtask
+    let number: Int
     /// A record's step: shown, never ticked, started or edited.
     let isReadOnly: Bool
-    let subject: Tokens.SubjectColor
+    let onToggleDone: () -> Void
+    let onTap: () -> Void
+
+    var body: some View {
+        let isDone = step.completedAt != nil
+        HStack(spacing: 14) {
+            StepMark(step: step, number: number, isReadOnly: isReadOnly, action: onToggleDone)
+            Button(action: onTap) {
+                HStack(spacing: 10) {
+                    Text(step.title)
+                        .style(isDone ? .body : .bodyStrong)
+                        .foregroundStyle(isDone ? Tokens.Palette.grey : Tokens.Palette.ink)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !isDone || isReadOnly {
+                        Text(DurationText.short(minutes: step.estimatedMinutes))
+                            .style(.line.digits)
+                            .foregroundStyle(Tokens.Palette.grey)
+                    }
+                }
+                .padding(.vertical, 6)
+                .frame(minHeight: 46)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityHint("Shows more about this step")
+        }
+    }
+}
+
+/// The step to do now, or one the student opened, with what helps.
+private struct StepBox: View {
+    let step: Subtask
+    let number: Int
+    /// Handed down rather than derived here — see `toolsByStep`.
+    let tools: [StudyTool]
+    let isNext: Bool
+    let isReadOnly: Bool
     let onToggleDone: () -> Void
     let onStartSession: () -> Void
     let onEdit: () -> Void
     let onTap: () -> Void
 
     private var isDone: Bool { step.completedAt != nil }
-    /// The card opens for the next step automatically, and for anything tapped.
-    private var showsCard: Bool { isNext || isExpanded }
-
-    /// The reason those tools are here, in a student's words. Without it the
-    /// chips are three names with no argument behind them.
-    private var toolReason: String? {
-        (step.need ?? StudyTool.inferredNeed(for: step))?.label
-    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: Tokens.Spacing.m) {
-            VStack(spacing: Tokens.Spacing.xs) {
-                StepNode(number: number, isComplete: isDone, isNext: isNext, action: onToggleDone)
-                    .disabled(isReadOnly)
-                if !isLast { StepRailConnector(isComplete: isDone) }
-            }
-            .frame(width: 24)
-
-            body(for: step)
-                .padding(.bottom, Tokens.Spacing.m + 2)
-        }
-    }
-
-    @ViewBuilder private func body(for step: Subtask) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-            headline
-            if showsCard { detail }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(showsCard ? Tokens.Spacing.m : 0)
-        .padding(.leading, showsCard && isNext ? Tokens.subjectRailWidth : 0)
-        .background {
-            if showsCard {
-                RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous)
-                    .fill(Tokens.Palette.cardSurface)
-                    .overlay(alignment: .leading) {
-                        if isNext {
-                            Rectangle()
-                                .fill(Tokens.Palette.accent)
-                                .frame(width: Tokens.subjectRailWidth)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                StepMark(step: step, number: number, isNext: isNext, isStrong: true,
+                         isReadOnly: isReadOnly, action: onToggleDone)
+                Button(action: onTap) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(step.title)
+                            .style(.boxTitle)
+                            .foregroundStyle(isDone ? Tokens.Palette.grey : Tokens.Palette.ink)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        // The button below says it for the step to do now.
+                        if !isNext {
+                            Text(DurationText.short(minutes: step.estimatedMinutes))
+                                .style(.line.digits)
+                                .foregroundStyle(Tokens.Palette.grey)
                         }
                     }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous)
-                            .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous))
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
-    }
-
-    private var headline: some View {
-        HStack(alignment: .top, spacing: Tokens.Spacing.s) {
-            VStack(alignment: .leading, spacing: 3) {
-                if isNext {
-                    Text("DO THIS NEXT")
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(1.4)
-                        .foregroundStyle(Tokens.Palette.accent)
+                    .contentShape(Rectangle())
                 }
-                Text(step.title)
-                    .font(isNext ? Tokens.Typography.cardTitle : Tokens.Typography.label)
-                    .foregroundStyle(isDone ? Tokens.Palette.inkMuted : Tokens.Palette.ink)
-                    .strikethrough(isDone)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                // Under the title, not beside it: three names are wider than
-                // most titles, and would squeeze the step into a thin column.
-                if !showsCard && !tools.isEmpty {
-                    FlowLayout(spacing: Tokens.Spacing.xs) {
-                        ForEach(tools) { ToolChip(tool: $0, compact: true) }
-                    }
-                    .padding(.top, 2)
-                }
+                .buttonStyle(PressStyle())
+                .disabled(isNext)
             }
 
-            Spacer(minLength: Tokens.Spacing.xs)
-
-            Text(DurationText.short(minutes: step.estimatedMinutes))
-                .font(Tokens.Typography.mono)
-                .foregroundStyle(isDone ? Tokens.Palette.inkMuted
-                                 : isNext ? Tokens.Palette.accent : Tokens.Palette.inkSecondary)
-        }
-    }
-
-    @ViewBuilder private var detail: some View {
-        if let guidance = step.guidance, !guidance.isEmpty {
-            HStack(alignment: .top, spacing: Tokens.Spacing.s) {
-                Circle()
-                    .fill(Tokens.Palette.separator)
-                    .frame(width: 4, height: 4)
-                    .padding(.top, 6)
+            if let guidance = step.guidance, !guidance.isEmpty {
                 Text(guidance)
-                    .font(Tokens.Typography.caption)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-                    .lineSpacing(2)
+                    .style(.body)
+                    .foregroundStyle(Tokens.Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
             }
-        }
-
-        if let code = step.criterionCode {
-            Text("Serves criterion \(code)")
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.accent)
-        }
-
-        if !tools.isEmpty {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-                if let toolReason {
-                    Text(toolReason.uppercased())
-                        .font(Tokens.Typography.micro)
-                        .tracking(Tokens.Tracking.overline)
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                }
-                // Wraps rather than scrolls: a horizontal scroller inside a
-                // vertical one steals the drag and makes the list feel broken.
-                FlowLayout(spacing: Tokens.Spacing.s) {
+            if let code = step.criterionCode {
+                Text("Serves criterion \(code)")
+                    .style(.line)
+                    .foregroundStyle(Tokens.Palette.grey)
+                    .padding(.top, 2)
+            }
+            if !tools.isEmpty, !isDone {
+                VStack(spacing: 8) {
                     ForEach(tools) { ToolChip(tool: $0) }
                 }
+                .padding(.top, 14)
             }
-            .padding(.top, Tokens.Spacing.xs)
-        }
 
-        if isNext {
-            // This button used to call onToggleDone — the *same* closure as
-            // "Mark done". Starting a session silently completed the step
-            // instead, which is the one-tap fake completion this app is
-            // supposed to be the cure for. It opens Focus Mode now.
-            HStack(spacing: Tokens.Spacing.s) {
-                PrimaryButton(title: "Start \(DurationText.short(minutes: step.estimatedMinutes)) session",
-                              action: onStartSession)
-                SecondaryButton(title: isDone ? "Reopen" : "Mark done", action: onToggleDone)
+            if isNext {
+                // Starting a session opens Focus Mode; it never completes the
+                // step by itself.
+                AlbusButton(title: "Start \(DurationText.short(minutes: step.estimatedMinutes)) session",
+                            icon: .play, action: onStartSession)
+                    .padding(.top, 16)
+                HStack(spacing: 10) {
+                    AlbusButton(title: "Mark done", kind: .soft, isHalf: true, action: onToggleDone)
+                    AlbusButton(title: "Edit step", kind: .soft, isHalf: true, action: onEdit)
+                }
+                .padding(.top, 10)
+            } else if !isReadOnly {
+                AlbusButton(title: "Edit step", kind: .soft, isSmall: true, action: onEdit)
+                    .padding(.top, 16)
             }
-            .padding(.top, Tokens.Spacing.xs)
         }
-
-        if showsCard && !isReadOnly {
-            Button(action: onEdit) {
-                Label("Edit step", systemImage: "pencil")
-                    .font(Tokens.Typography.micro)
-                    .foregroundStyle(Tokens.Palette.inkMuted)
-            }
-            .buttonStyle(.plain)
-            .padding(.top, Tokens.Spacing.xs)
-        }
-    }
-}
-
-/// Minimal wrapping layout. SwiftUI has no built-in flow container, and a
-/// horizontal ScrollView nested in a vertical one hijacks the gesture.
-private struct FlowLayout: Layout {
-    var spacing: CGFloat = 8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x + size.width > width, x > 0 {
-                x = 0; y += rowHeight + spacing; rowHeight = 0
-            }
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        return CGSize(width: proposal.width ?? x, height: y + rowHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
-                       subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x + size.width > bounds.maxX, x > bounds.minX {
-                x = bounds.minX; y += rowHeight + spacing; rowHeight = 0
-            }
-            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
+        .box()
     }
 }

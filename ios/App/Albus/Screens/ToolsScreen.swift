@@ -32,55 +32,47 @@ struct ToolsScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Tokens.Spacing.l) {
-                header
+        WindowPage(WindowLook(top: .title("Tools"), bottomSpace: 18), keyboard: .immediately) {
+            EmptyView()
+        } extra: {
+            searchField
+                .padding(.horizontal, -18)
+                .padding(.top, 10)
+        } content: {
+            // First, always, and never inside the grid.
+            //
+            // `StudyTool` is a catalogue of external URLs — every entry opens
+            // Safari, and its own doc comment is explicit that every
+            // destination is a compile-time constant. Albus Grader has no URL
+            // and opens a screen, so it is not a case in that enum and is not
+            // filtered by the category row or the search field: it is the
+            // app's own tool, not a link to somebody else's.
+            if query.isEmpty && (category == .all || category == .writing) {
+                albusGraderCard
+            }
 
-                // First, always, and never inside the grid.
-                //
-                // `StudyTool` is a catalogue of external URLs — every entry
-                // opens Safari, and its own doc comment is explicit that every
-                // destination is a compile-time constant. Albus Grader has no
-                // URL and opens a screen, so it is not a case in that enum and
-                // is not filtered by the category chips or the search field: it
-                // is the app's own tool, not a link to somebody else's.
-                if query.isEmpty && (category == .all || category == .writing) {
-                    albusGraderCard
-                }
+            ChoiceBar(options: StudyTool.Category.allCases, selection: $category) { $0.title }
 
-                searchField
-
-                FilterChipRow(filters: StudyTool.Category.allCases, selection: $category) {
-                    $0.title
-                }
-                .padding(.horizontal, -Tokens.Spacing.xl)
-
-                if visible.isEmpty {
-                    EmptyLine(title: "Nothing matches",
-                              message: "Try a tool name, category, or what you're trying to do — \"cite\", \"graph\", \"focus\".")
-                } else {
+            if visible.isEmpty {
+                NothingHere(title: "Nothing matches",
+                            line: "Try a tool name, category, or what you're trying to do — “cite”, “graph”, “focus”.")
+            } else {
+                LazyVStack(alignment: .leading, spacing: Tokens.Space.betweenBoxes) {
                     ForEach(grouped, id: \.0) { key, tools in
-                        // A chosen category is already named by its chip, lit
-                        // up just above, so its header keeps only the count.
-                        SectionHeader(category == .all ? key.title : "", count: tools.count)
-                            .padding(.top, Tokens.Spacing.xs)
-                        LazyVGrid(
-                            columns: [GridItem(.flexible(), spacing: Tokens.Spacing.m),
-                                      GridItem(.flexible(), spacing: Tokens.Spacing.m)],
-                            spacing: Tokens.Spacing.m
-                        ) {
+                        // A chosen category is already named by the row of
+                        // them, lit up just above.
+                        if category == .all { SectionTitle(key.title) }
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Tokens.Space.betweenBoxes),
+                                                 count: 2),
+                                  spacing: Tokens.Space.betweenBoxes) {
                             ForEach(tools) { tool in
-                                ToolCard(tool: tool) { confirming = tool }
+                                ToolBox(tool: tool) { confirming = tool }
                             }
                         }
                     }
                 }
             }
-            .padding(.horizontal, Tokens.Spacing.xl)
-            .padding(.bottom, Tokens.Spacing.xl)
         }
-        .scrollContentBackground(.hidden)
-        .scrollDismissesKeyboard(.immediately)
         // Leaving the app is a visible step, not a side effect of a tap — and
         // the host is named, so a student always knows where they are going.
         //
@@ -88,8 +80,7 @@ struct ToolsScreen: View {
         // place Albus vouches for someone else's software, and *why* a tool is
         // worth opening is the useful half — a system dialog renders that as
         // two lines of grey subtitle under a shouted title, which is exactly
-        // backwards. Destructive confirmations elsewhere in the app stay
-        // native, where recognition matters more than character.
+        // backwards.
         .sheet(item: $confirming) { tool in
             LeavingSheet(tool: tool,
                          onOpen: {
@@ -100,122 +91,95 @@ struct ToolsScreen: View {
         }
     }
 
-    /// The one first-party entry in a screen full of other people's software.
+    /// The one first-party entry in a screen full of other people's software,
+    /// and the only picture on it: every other box is another company's
+    /// product and shows no mark at all (`StudyTool`).
+    ///
+    /// Kept as it was through the new look: whole Albus, one short line and
+    /// one solid button on the app's violet wash.
     private var albusGraderCard: some View {
         NavigationLink {
             Screen { GraderScreen() }
         } label: {
-            HStack(spacing: Tokens.Spacing.l) {
-                // The only picture on this screen. Every other tile is another
-                // company's product and shows no mark at all (`StudyTool`);
-                // this one is ours, so it shows the thing the app is.
+            HStack(spacing: 16) {
                 AlbusCactus(size: 52, mood: .calm)
-
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    // The name already says whose it is; a "by Albus" badge
-                    // beside it said so a second time.
                     Text("Albus Grader")
-                        .font(Tokens.Typography.heading)
+                        .style(.boxTitle)
                         .foregroundStyle(Tokens.Palette.ink)
                     // What it is for, and nothing about plans: the Grader
                     // itself says what the student's plan includes.
                     Text("Feedback on your work")
-                        .font(Tokens.Typography.label)
-                        .foregroundStyle(Tokens.Palette.inkSecondary)
+                        .style(.line)
+                        .foregroundStyle(Tokens.Palette.onWash)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 14, weight: .semibold))
+                Icon.arrowRight.image(18)
                     .foregroundStyle(.white)
                     .frame(width: 36, height: 36)
-                    .background(Tokens.Palette.accent, in: Circle())
+                    .background(Tokens.Palette.violet, in: Circle())
                     .accessibilityHidden(true)
             }
-            .padding(Tokens.Spacing.l)
-            // The accent's own wash, flat, where the tools below are white
-            // glass: colour alone says this one is Albus's.
-            .background(Tokens.Palette.accentWash,
-                        in: RoundedRectangle(cornerRadius: Tokens.Radius.glass, style: .continuous))
+            .padding(16)
+            // The wash, flat, where the tools below are white: colour alone
+            // says this one is Albus's.
+            .background(Tokens.Palette.wash,
+                        in: RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
         }
-        .buttonStyle(.plain)
-    }
-
-    /// The title says "Tools" once. No eyebrow above it and no second "tools"
-    /// in the line below — each tab names itself a single time.
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-            Text("Tools")
-                .font(Tokens.Typography.displayLarge)
-                .tracking(Tokens.Tracking.display)
-                .foregroundStyle(Tokens.Palette.ink)
-            Text("Albus picks from all \(StudyTool.allCases.count) inside a step, by what the step is for.")
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, Tokens.Spacing.s)
+        .buttonStyle(PressStyle())
     }
 
     private var searchField: some View {
-        HStack(spacing: Tokens.Spacing.s) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Tokens.Palette.inkMuted)
-            TextField("Search tools", text: $query)
-                .font(Tokens.Typography.body)
-                .foregroundStyle(Tokens.Palette.ink)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
+        HStack(spacing: 12) {
+            Icon.search.image(21).foregroundStyle(Tokens.Palette.grey).accessibilityHidden(true)
+            TextField(text: $query, prompt: Text("Search tools").foregroundStyle(Tokens.Palette.grey)) {
+                Text("Search tools")
+            }
+            .font(Tokens.TextStyle.value.font)
+            .foregroundStyle(Tokens.Palette.ink)
+            .tint(Tokens.Palette.violet)
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .submitLabel(.search)
             if !query.isEmpty {
-                Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
+                IconTap(icon: .crossCircle, size: 22, label: "Clear search") { query = "" }
+                    .foregroundStyle(Tokens.Palette.grey)
             }
         }
-        .padding(.horizontal, Tokens.Spacing.m)
-        .frame(height: 44)
-        .background(Tokens.Glass.fill,
-                    in: RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous)
-                .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-        }
+        .padding(.leading, 18)
+        .padding(.trailing, 6)
+        .frame(height: 48)
+        .background(Tokens.Palette.box, in: Capsule())
     }
 
-    private struct ToolCard: View {
+    private struct ToolBox: View {
         let tool: StudyTool
         let action: () -> Void
 
         var body: some View {
             Button(action: action) {
-                GlassCard(padding: Tokens.Spacing.m) {
-                    VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                        Text(tool.name)
-                            .font(Tokens.Typography.label)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Tokens.Palette.ink)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(2)
-                        Text(tool.reason)
-                            .font(Tokens.Typography.micro)
-                            .foregroundStyle(Tokens.Palette.inkSecondary)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    // Room for a two-line name and a two-line reason, so cards
-                    // side by side stay the same height.
-                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tool.name)
+                        .style(.slimTitle)
+                        .foregroundStyle(Tokens.Palette.ink)
+                        .lineLimit(2)
+                    Text(tool.reason)
+                        .style(.line)
+                        .foregroundStyle(Tokens.Palette.grey)
                 }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                // Room for a name and a two-line reason, so boxes side by side
+                // stay the same height.
+                .frame(maxWidth: .infinity, minHeight: 64, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
+                .background(Tokens.Palette.box,
+                            in: RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(tool.name). \(tool.reason)")
             .accessibilityHint("Opens \(tool.host) via its link")
@@ -230,41 +194,16 @@ struct LeavingSheet: View {
     let onCancel: () -> Void
 
     var body: some View {
-        AlbusSheetScaffold(
-            eyebrow: "Leaving Albus",
-            title: "Open \(tool.name)?",
-            primaryTitle: "Open link",
-            primaryAction: onOpen,
-            onCancel: onCancel,
-            detents: [.height(340)]
-        ) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tool.name)
-                    .font(Tokens.Typography.cardTitle)
-                    .foregroundStyle(Tokens.Palette.ink)
-                Text(tool.host)
-                    .font(Tokens.Typography.caption)
-                    .foregroundStyle(Tokens.Palette.inkMuted)
-            }
-            .padding(Tokens.Spacing.l)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Tokens.Palette.cardSurface,
-                        in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-            .overlay {
-                RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                    .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-            }
-
-            // Why Albus is sending them there. The reason is the reason this
-            // catalogue exists at all, so it gets the room the system dialog
-            // never gave it.
-            AlbusNote(tool.reason)
-
-            Text("This opens \(tool.host). Albus doesn't include your account details "
-                 + "or work in the link.")
-                .font(Tokens.Typography.micro)
-                .foregroundStyle(Tokens.Palette.inkMuted)
+        AlbusSheet("Open \(tool.name)?", close: .cross(onCancel), detents: [.height(300)]) {
+            (Text("This opens ")
+                + Text(tool.host).font(Tokens.TextStyle.bodyBold.font).foregroundStyle(Tokens.Palette.ink)
+                + Text(". Albus doesn't include your account details or work in the link."))
+                .style(.body)
+                .foregroundStyle(Tokens.Palette.grey)
                 .fixedSize(horizontal: false, vertical: true)
+                .box()
+        } foot: {
+            AlbusButton(title: "Open link", action: onOpen)
         }
     }
 }

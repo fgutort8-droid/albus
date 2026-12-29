@@ -76,7 +76,8 @@ PostHog's counts are first-party analytics. They are not combined with other
 companies' data and PostHog is not given anything to build a profile (it is
 configured with `personProfiles = .never`), so they are not tracking in
 Apple's sense and `NSPrivacyTracking` stays false. The sign-in screen tells
-the student before the first count and Settings → Analytics switches it off.
+the student before the first count and "Share usage counts" in Settings switches
+it off.
 
 Why App Functionality covers the security and cost records: Apple's
 definition includes preventing fraud, implementing security measures and
@@ -111,7 +112,8 @@ The answers above already include them.
   the app. Covered by Other User Content. The app asks first (guideline
   5.1.2(i)): `AIPermissionView`, in onboarding before the first plan and once
   for anyone who joined earlier. Without a yes nothing is sent; plans are made
-  on the phone and marking stays off. Settings → AI changes the answer.
+  on the phone and marking stays off. "Plans and marking with AI" in Settings
+  changes the answer.
   What a marking sends: the work's text, its title (or its file's name, for
   work that isn't one of the student's tasks), the task's type, the rubric with
   its total marks, and the criteria ticked. The in-app disclosure

@@ -66,7 +66,7 @@ final class LegalLinkDestinationsUITests: XCTestCase {
         // A tap while the screen is still settling can be lost; one more covers that.
         for _ in 0..<2 where !purchase.exists {
             entry.tap()
-            let skip = app.otherElements["Skip the introduction"]
+            let skip = app.descendants(matching: .any)["Skip the introduction"]
             if skip.waitForExistence(timeout: 10) { skip.tap() }
             _ = purchase.waitForExistence(timeout: 30)
         }

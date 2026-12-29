@@ -1,5 +1,9 @@
 # Screenshots
 
+**All of these show the look before the redesign of 29 December 2026**, the four
+subscription review screenshots included. Take them again from the first build
+with the new look, before submitting it.
+
 Written 16 November 2026, updated 7 December. **Listing screenshots exist**
 in `Albus AI/3 App Store/Listing screenshots/`: Home, an opened rubric, the
 focus timer and an optional month view (the `Build 4 (6 Dec)` folder holds

@@ -42,14 +42,14 @@ final class GraderUITests: XCTestCase {
                       "the pinned Albus Grader card is not on Tools")
         grader.tap()
 
-        // "N left this week" / "Unlimited" while there are markings to use, and
+        // "N left this week" / "No plan limit" while there are markings to use, and
         // otherwise the card saying which of its two reasons applies — any of
         // them is a decoded plan. None of them is a plan call that failed. The
         // meter no longer says "Not on the Free plan": the card below it did too.
-        let notOnPlan = "Marking is part of Plus and Pro."
+        let notOnPlan = "Marking is part of Plus and Pro"
         let meter = app.staticTexts.matching(
             NSPredicate(format:
-                "label CONTAINS[c] 'left this week' OR label == 'Unlimited' "
+                "label CONTAINS[c] 'left this week' OR label == 'No plan limit' "
                 + "OR label == %@ OR label BEGINSWITH %@",
                 notOnPlan, "That's this week's markings used")
         ).firstMatch
@@ -70,7 +70,7 @@ final class GraderUITests: XCTestCase {
         // **Zero is not unlimited.** A limit of 0 and a limit of nil both leave
         // nothing to spend, and the app used to read 0 as "no ceiling" — which
         // under three tiers would hand every free student unlimited marking.
-        XCTAssertFalse(app.staticTexts["Unlimited"].exists,
+        XCTAssertFalse(app.staticTexts["No plan limit"].exists,
                        "a free account is reading its zero allowance as "
                        + "unlimited — the nil/zero convention has inverted")
 
@@ -118,15 +118,16 @@ final class GraderUITests: XCTestCase {
         mark.tap()
 
         // The grader's own screen, not a sheet with a Form in it.
-        XCTAssertTrue(app.navigationBars["Albus Grader"].waitForExistence(timeout: 10),
+        XCTAssertTrue(app.staticTexts["What am I marking?"].waitForExistence(timeout: 10),
                       "marking from an assignment did not open Albus Grader")
 
         // The reported bug. Arriving here pre-selects the assignment, but the
-        // checkmark is drawn per row — so an assignment that was finished, or
+        // mark is drawn per row — so an assignment that was finished, or
         // sat past the old cap of six, was selected with nothing on screen
         // saying so, which is indistinguishable from a dead button.
-        let confirmation = app.staticTexts.containing(
-            NSPredicate(format: "label BEGINSWITH 'Marking '")).firstMatch
+        let confirmation = app.buttons.matching(NSPredicate(format:
+            "selected == true AND (label CONTAINS 'Rubric on file' OR label CONTAINS 'No rubric saved')"
+        )).firstMatch
         XCTAssertTrue(confirmation.waitForExistence(timeout: 10),
                       "the grader does not say what it is marking — the student "
                       + "cannot tell the assignment was carried in")

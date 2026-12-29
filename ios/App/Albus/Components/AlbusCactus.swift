@@ -73,6 +73,9 @@ struct AlbusCactus: View {
     /// The artwork is authored in a 120×152 box; everything below is in those
     /// units and scaled once at the end.
     private static let artSize = CGSize(width: 120, height: 152)
+    /// The open flower's top petal reaches a little above the artwork, and a
+    /// `Canvas` cuts off what is outside it.
+    private static let petalRoom: CGFloat = 2
     private static let body = (cx: 60.0, cy: 70.0, rx: 33.0, ry: 42.0)
 
     private enum Palette {
@@ -80,8 +83,8 @@ struct AlbusCactus: View {
         static let bodyHi = Color(red: 0.482, green: 0.847, blue: 0.624)     // #7BD89F
         static let bodyShadow = Color(red: 0.247, green: 0.659, blue: 0.392) // #3FA864
         static let spike = Color(red: 0.184, green: 0.561, blue: 0.322)      // #2F8F52
-        static let potMain = Tokens.Palette.accent                           // #7C3AED
-        static let potShadow = Tokens.Palette.accentPressed                  // #6D28D9
+        static let potMain = Tokens.Palette.violet                           // #7C3AED
+        static let potShadow = Tokens.Palette.violetDeep                     // #6D28D9
         static let eye = Color(red: 0.122, green: 0.239, blue: 0.169)        // #1F3D2B
         static let blush = Color(red: 0.914, green: 0.541, blue: 0.682)      // #E98AAE
         static let flower = Color(red: 0.957, green: 0.718, blue: 0.192)     // #F4B731
@@ -90,13 +93,14 @@ struct AlbusCactus: View {
     }
 
     var body: some View {
-        Canvas { context, canvasSize in
-            let scale = min(canvasSize.width / Self.artSize.width,
-                            canvasSize.height / Self.artSize.height)
-            context.scaleBy(x: scale, y: scale)
+        let unit = size / Self.artSize.width
+        Canvas { context, _ in
+            context.scaleBy(x: unit, y: unit)
+            context.translateBy(x: 0, y: Self.petalRoom)
             draw(in: &context)
         }
-        .frame(width: size, height: size * (Self.artSize.height / Self.artSize.width))
+        .frame(width: size, height: (Self.artSize.height + Self.petalRoom) * unit)
+        .padding(.top, -Self.petalRoom * unit)
         .accessibilityHidden(true)
     }
 
@@ -313,44 +317,29 @@ struct AlbusCactus: View {
     }
 }
 
-/// The cactus rising from behind something, showing only its top.
-struct AlbusPeep: View {
-    var visibleHeight: CGFloat = 56
-    var mood: AlbusCactus.Mood = .busy
-
-    var body: some View {
-        // The face and upper body sit in roughly the top 60% of the artwork.
-        let fullHeight = visibleHeight / 0.6
-        let fullWidth = fullHeight * (120.0 / 152.0)
-        AlbusCactus(size: fullWidth, mood: mood)
-            .frame(width: fullWidth, height: visibleHeight, alignment: .top)
-            .clipped()
+/// So the bud opens gradually inside `withAnimation`.
+extension AlbusCactus: Animatable {
+    nonisolated var animatableData: Double {
+        get { bloom }
+        set { bloom = newValue }
     }
 }
 
 #Preview("Albus") {
-    ZStack {
-        BackgroundGradient()
-        VStack(spacing: Tokens.Spacing.xl) {
-            HStack(alignment: .bottom, spacing: Tokens.Spacing.l) {
-                ForEach(AlbusCactus.Mood.allCases, id: \.self) { mood in
-                    VStack {
-                        AlbusCactus(size: 90, mood: mood)
-                        Text(mood.rawValue)
-                            .font(Tokens.Typography.caption)
-                            .foregroundStyle(Tokens.Palette.inkSecondary)
-                    }
+    VStack(spacing: 24) {
+        HStack(alignment: .bottom, spacing: 18) {
+            ForEach(AlbusCactus.Mood.allCases, id: \.self) { mood in
+                VStack {
+                    AlbusCactus(size: 90, mood: mood)
+                    Text(mood.rawValue).style(.label)
                 }
             }
-            HStack(spacing: Tokens.Spacing.l) {
-                AlbusCactus(size: 120, mood: .calm, isResting: true)
-                AlbusCactus(size: 120, mood: .calm, isWorried: true)
-            }
-            HStack(spacing: Tokens.Spacing.l) {
-                AlbusCactus(size: 28)
-                AlbusCactus(size: 40)
-                AlbusPeep(visibleHeight: 44)
-            }
+        }
+        HStack(spacing: 18) {
+            AlbusCactus(size: 120, mood: .calm, isResting: true)
+            AlbusCactus(size: 120, mood: .calm, isWorried: true)
         }
     }
+    .padding(24)
+    .background(Tokens.Palette.violet)
 }

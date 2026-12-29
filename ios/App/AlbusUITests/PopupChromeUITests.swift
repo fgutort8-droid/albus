@@ -27,13 +27,16 @@ final class PopupChromeUITests: XCTestCase {
 
         // Any tool card. The catalogue is two hundred entries of other people's
         // software and this test is about the chrome, not about which one.
-        let tool = app.scrollViews.buttons.element(boundBy: 4)
+        // A tool's label is its name and what it is for: "Grammarly. Checks…"
+        let tool = app.scrollViews.buttons.matching(NSPredicate(format: "label CONTAINS '. '")).firstMatch
         XCTAssertTrue(tool.waitForExistence(timeout: 15), "no tool cards on Tools")
         tool.tap()
 
-        XCTAssertTrue(app.staticTexts["LEAVING ALBUS"].waitForExistence(timeout: 10),
+        XCTAssertTrue(app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH 'Open ' AND label ENDSWITH '?'")).firstMatch
+            .waitForExistence(timeout: 10),
                       "the leaving sheet did not present")
-        XCTAssertTrue(app.buttons["Open in Safari"].exists,
+        XCTAssertTrue(app.buttons["Open link"].exists,
                       "the leaving sheet presented without its action")
 
         attach(app.screenshot(), named: "leaving-albus")
@@ -71,10 +74,8 @@ final class PopupChromeUITests: XCTestCase {
     }
 
     private func assertStepSheet() throws {
-        XCTAssertTrue(app.staticTexts["ADDING A STEP"].waitForExistence(timeout: 10),
-                      "the step editor did not present in Albus chrome")
-        XCTAssertTrue(app.staticTexts["What are you doing?"].exists,
-                      "the step editor presented without its headline")
+        XCTAssertTrue(app.staticTexts["What are you doing?"].waitForExistence(timeout: 10),
+                      "the step editor did not present with its own title")
         // The scaffold's pinned action, not a system toolbar button.
         XCTAssertTrue(app.buttons["Save"].exists, "no primary action on the step editor")
 

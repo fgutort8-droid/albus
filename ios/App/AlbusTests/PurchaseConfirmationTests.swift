@@ -29,9 +29,6 @@ struct PurchaseConfirmationTests {
     @Test("on the first frame Albus stands still and nothing has arrived yet")
     func firstFrame() {
         #expect(atRest(Entrance.albus(at: 0)))
-        #expect(Entrance.badge(at: 0).opacity == 0)
-        #expect(Entrance.ring(at: 0).opacity == 0)
-        #expect(Entrance.dust(at: 0).opacity == 0)
         #expect(Entrance.bloom(at: 0) == 0)
         for line in 0..<4 { #expect(Entrance.check(line, at: 0).opacity == 0) }
     }
@@ -42,18 +39,14 @@ struct PurchaseConfirmationTests {
         let apex = span.lowerBound + (span.upperBound - span.lowerBound) / 2
         #expect(close(Entrance.albus(at: apex).offsetY, -14))
         #expect(atRest(Entrance.albus(at: span.upperBound)))
-        // The dust rises where he lands, not before.
-        #expect(close(Entrance.settling.lowerBound,
-                      span.lowerBound + 0.75 * (span.upperBound - span.lowerBound)))
     }
 
-    @Test("the check is down at the haptic, and everything is in well inside 2.5 seconds")
-    func landing() {
-        let badge = Entrance.badge(at: Entrance.landing)
-        #expect(close(badge.offsetY, 0))
-        #expect(close(badge.opacity, 1))
-        #expect(Entrance.ring(at: Entrance.landing).opacity > 0)
-        #expect(Entrance.landing < Entrance.end)
+    @Test("the haptic comes with the first tick, and everything is in well inside 2.5 seconds")
+    func haptic() {
+        #expect(close(Entrance.success, Entrance.ticking(0).lowerBound))
+        #expect(Entrance.success > Entrance.hopping.upperBound, "he is back on the ground first")
+        #expect(Entrance.bloom(at: Entrance.success) > 0.99, "and his flower is open")
+        #expect(Entrance.success < Entrance.end)
         #expect(Entrance.ticking(3).upperBound <= Entrance.end + 0.0001)
         #expect(Entrance.end <= 2.5)
     }
@@ -62,9 +55,6 @@ struct PurchaseConfirmationTests {
     func finalFrame() {
         let end = Double.infinity
         #expect(atRest(Entrance.albus(at: end)))
-        #expect(atRest(Entrance.badge(at: end)))
-        #expect(Entrance.ring(at: end).opacity == 0)
-        #expect(Entrance.dust(at: end).opacity == 0)
         #expect(Entrance.bloom(at: end) == 1)
         for line in 0..<4 { #expect(atRest(Entrance.check(line, at: end))) }
     }
@@ -87,8 +77,8 @@ struct PurchaseConfirmationTests {
 
     @Test("the scene is full size on a large phone and shrinks to fit a small one")
     func heroHeight() {
-        #expect(PurchaseConfirmation.heroHeight(for: CGSize(width: 402, height: 778)) == 310)
+        #expect(PurchaseConfirmation.heroHeight(for: CGSize(width: 402, height: 778)) == 404)
         let small = PurchaseConfirmation.heroHeight(for: CGSize(width: 375, height: 647))
-        #expect(small >= 200 && small < 250)
+        #expect(small >= 230 && small < 330)
     }
 }

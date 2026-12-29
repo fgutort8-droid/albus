@@ -110,16 +110,24 @@ struct ToolLogoTests {
         try FileManager.default.subpathsOfDirectory(atPath: appSources.path)
     }
 
-    @Test("the only picture the app is built from is its own icon")
+    @Test("the only pictures the app is built from are its icon and its own drawings")
     func onlyTheAppIconIsBundled() throws {
         let pictures: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "avif",
                                      "svg", "pdf", "ico", "icns", "tif", "tiff", "bmp"]
         let found = try Self.appPaths().filter {
             pictures.contains(($0 as NSString).pathExtension.lowercased())
         }
+        // The buttons' drawings (a plus, an arrow, a tab) are one file for each
+        // case of `Icon`, by name, so a logo can't slip in among them.
+        let icons = "Assets.xcassets/Icons/"
+        let drawings = found.filter { $0.hasPrefix(icons) }.map {
+            String($0.dropFirst(icons.count).prefix { $0 != "." })
+        }
+        #expect(drawings.sorted() == Icon.allCases.map(\.rawValue).sorted(),
+                "a drawing no icon asks for, or an icon with none")
         // Equal to the icon, not just free of others, so it can't pass by
         // looking in the wrong place.
-        #expect(found == ["Assets.xcassets/AppIcon.appiconset/AppIcon.png"],
+        #expect(found.filter { !$0.hasPrefix(icons) } == ["Assets.xcassets/AppIcon.appiconset/AppIcon.png"],
                 "a picture was added to the app: \(found)")
     }
 
@@ -134,7 +142,7 @@ struct ToolLogoTests {
 
     @Test("a tool is drawn as words everywhere it is shown", arguments: [
         ("Components/Controls.swift", "struct ToolChip: View"),
-        ("Screens/ToolsScreen.swift", "private struct ToolCard: View"),
+        ("Screens/ToolsScreen.swift", "private struct ToolBox: View"),
         ("Screens/ToolsScreen.swift", "struct LeavingSheet: View"),
     ])
     func toolsAreDrawnAsWords(file: String, declaration: String) throws {
@@ -142,7 +150,8 @@ struct ToolLogoTests {
                                 encoding: .utf8)
         let body = try #require(Self.block(startingAt: declaration, in: source),
                                 "\(declaration) is not in \(file)")
-        #expect(body.contains("Text(tool.name)"), "\(declaration) no longer shows the tool's name")
+        #expect(body.contains("Text(tool.name)") || body.contains(#"AlbusSheet("Open \(tool.name)?""#),
+                "\(declaration) no longer shows the tool's name")
         // Whole words, so `accessibilityLabel(` is not taken for a `Label(`, which
         // carries an icon. The last two are how a lettered tile would be made.
         for mark in [#"\b(Async)?Image\("#, #"\bLabel\("#, #"\bToolIcon\b"#,

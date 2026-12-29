@@ -74,8 +74,8 @@ without waiting on the account.
 |---|---|
 | **Scheduler** | Places work in time and re-places it when reality diverges. 25 tests. |
 | **Estimator** | Learns how long *this* student actually takes. 10 tests. |
-| **Tokens** | Colours, type, spacing sampled from the design exports. |
-| **App shell** | Full-screen gradient + floating tab bar, four tabs. |
+| **Tokens** | Colours, type, spacing and corners, in one file. |
+| **App shell** | A coloured window at the top of every page, white boxes on cream below it, four tabs. |
 | **Notifications** | Twelve kinds, planned purely in `AlbusCore`. 58 tests. |
 | **Grader** | Marks work against the student's own rubric and gives a real grade. |
 | **Plans** | Free, Plus and Pro. Every limit is a row in `public.plans`, enforced in Postgres. |
@@ -92,13 +92,17 @@ own, asking the student to supply it. It now opens from inside an assignment,
 where the rubric and the deadline are already known, and it is Pro-only. See
 `AskAlbus.swift`.
 
-## Two things that are load-bearing
+## Three things that are load-bearing
 
-**The gradient lives inside `Screen`, not behind the `NavigationStack`.** A
-navigation stack paints its own opaque surface, so a gradient placed behind one
-is simply covered — the first version of this shipped a plain white background
-for exactly that reason. `Screen` also applies the bottom inset the floating
-tab bar needs, so no screen has to remember either concern.
+**Every page is built from the same few parts.** `WindowPage` draws the window
+and folds it when the page scrolls, `AlbusSheet` is nearly every sheet, `.box()` is
+every white box, `.footBar { }` holds the main button at the bottom and
+`AlbusButton` is every button with a shape. A new screen puts these together; it does not draw its own.
+
+**Nothing reads the window while it is being drawn.** On iOS 26 a `body` that asks
+a `UIWindow` for its insets is never updated again, without a word: a button kept
+saying "Deleting your account…" after the deletion had stopped. Sizes come from
+`GeometryProxy` or `onGeometryChange`. `NewLookTests` checks both.
 
 **Views never name a colour.** Everything comes from `Tokens`. Subject colour
 is a property of the course, not the card that shows it: HIST is red on every
@@ -348,9 +352,9 @@ one to reproduce a UI failure — reach the screen with the flags above and read
 
 ### The trap that made the paywall untestable
 
-The moon scene's twinkle and bob are `repeatForever`, and they used to start
-even on the settled panel and with Reduce Motion on. A view that never stops
-animating means **the app never reports itself idle**, so XCUITest waits out
+The first plans page had a moon scene whose twinkle and bob were
+`repeatForever`, and they used to start even on the settled panel and with
+Reduce Motion on. A view that never stops animating means **the app never reports itself idle**, so XCUITest waits out
 its idle timeout before every interaction: one paywall test took 123 seconds
 and its five-second waits expired against a screen that was already correct.
 Starting them only when motion is wanted fixed both — the accessibility

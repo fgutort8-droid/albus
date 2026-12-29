@@ -44,14 +44,16 @@ struct OnboardingFlow: View {
     @State private var deadline = Calendar.current.date(byAdding: .day, value: 3, to: .now) ?? .now
     @State private var hours = 2.0
 
-    // Building step: drives the cactus's breathing pulse.
+    // Building step: drives the line's slow pulse.
     @State private var pulsing = false
+    // The plan is ready: how far Albus's bud has opened.
+    @State private var bloom = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var pulses: Bool { pulsing && !reduceMotion }
 
     var body: some View {
         ZStack {
-            BackgroundGradient()
+            Tokens.Palette.page.ignoresSafeArea()
             switch Self.resumeStep(step, in: context) {
             case .profile:    profileStep
             case .freeTime:   freeTimeStep
@@ -70,46 +72,36 @@ struct OnboardingFlow: View {
     // MARK: - 1. Profile
 
     /// Name and study hours, when they are free, then the first deadline.
-    private var formStepCount: Double { 3 }
+    private static let stepCount = 3
+
+    private func page<Content: View>(_ number: Int, title: String, line: String? = nil,
+                                     button: AlbusButton,
+                                     @ViewBuilder content: () -> Content) -> some View {
+        WindowPage(WindowLook(progress: (number, Self.stepCount), title: title, line: line,
+                              figure: .albus(), bottomSpace: 16), content: content)
+            .footBar { button }
+    }
 
     private var profileStep: some View {
-        OnboardingScaffold(
-            progress: 1 / formStepCount,
-            title: "A few things first.",
-            subtitle: "So Albus can build your first plan.",
-            actionTitle: "Next",
-            isEnabled: true,
-            action: { step = .freeTime }
-        ) {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.xl) {
-                field("Your name") {
-                    TextField("e.g. Felipe", text: $name)
-                        .textInputAutocapitalization(.words)
-                        .textContentType(.givenName)
-                        .padding(Tokens.Spacing.m)
-                        .background(Tokens.Glass.fill,
-                                    in: RoundedRectangle(cornerRadius: Tokens.Radius.control,
-                                                         style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous)
-                                .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-                        }
-                }
-
-                // One programme is not a question, so the control hides itself
-                // rather than presenting a list of length one.
-                if Preferences.Program.offered.count > 1 {
-                    field("Your program") {
-                        ChoiceGrid(columns: 2, options: Preferences.Program.offered,
-                                   selection: $program) { $0.rawValue }
-                    }
-                }
-
-                field("Daily study hours") {
-                    ChoiceGrid(columns: 3, options: Preferences.StudyLoad.allCases,
-                               selection: $load) { $0.title }
-                }
+        page(1, title: "A few things first",
+             button: AlbusButton(title: "Next") { step = .freeTime }) {
+            Field("Your name") {
+                FieldInput(label: "Your name", prompt: "e.g. Felipe", text: $name)
+                    .textInputAutocapitalization(.words)
+                    .textContentType(.givenName)
             }
+
+            // One programme is not a question, so the control hides itself
+            // rather than presenting a list of length one.
+            if Preferences.Program.offered.count > 1 {
+                SectionTitle("Your program")
+                ChoiceGrid(options: Preferences.Program.offered,
+                           selection: Binding($program)) { $0.rawValue }
+            }
+
+            SectionTitle("Daily study hours")
+            ChoiceGrid(options: Preferences.StudyLoad.allCases,
+                       selection: Binding($load)) { $0.title }
         }
     }
 
@@ -118,81 +110,55 @@ struct OnboardingFlow: View {
     /// When study sessions may go. Without it Albus planned 4pm to 10pm every
     /// day, and a student still at school at 4pm got sessions during lessons.
     private var freeTimeStep: some View {
-        OnboardingScaffold(
-            progress: 2 / formStepCount,
-            title: "When are you free to study?",
-            subtitle: "Albus only plans sessions inside these hours.",
-            actionTitle: "Next",
-            isEnabled: true,
-            action: { step = .deadline }
-        ) {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.xl) {
-                field("School days") {
-                    HourRangePicker(from: $schoolFrom, until: $schoolUntil)
-                }
-                field("Weekends") {
-                    HourRangePicker(from: $weekendFrom, until: $weekendUntil)
-                }
-            }
+        page(2, title: "When are you free to study?",
+             line: "Albus only plans sessions inside these hours.",
+             button: AlbusButton(title: "Next") { step = .deadline }) {
+            SectionTitle("School days", isFirst: true)
+            HourRangePicker(from: $schoolFrom, until: $schoolUntil)
+            SectionTitle("Weekends")
+            HourRangePicker(from: $weekendFrom, until: $weekendUntil)
         }
     }
 
     // MARK: - 3. First deadline
 
     private var deadlineStep: some View {
-        OnboardingScaffold(
-            progress: 3 / formStepCount,
-            title: "Give me your most urgent deadline.",
-            subtitle: "This is where your first plan begins.",
-            actionTitle: "Build my plan",
-            isEnabled: taskTitle.trimmingCharacters(in: .whitespaces).count >= 2,
-            // The first plan is the first thing that could go to the AI, so
-            // permission is asked here, once, and not again on a later visit.
-            action: { if preferences.aiAllowed == nil { step = .aiPermission } else { begin() } }
-        ) {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.xl) {
-                field("Task name") {
-                    TextField("e.g. History term paper", text: $taskTitle)
-                        .textInputAutocapitalization(.sentences)
-                        .onChange(of: taskTitle) {
-                            if taskTitle.serverLength > NewAssignment.maxTitleCharacters {
-                                taskTitle = taskTitle.cappedForServer(NewAssignment.maxTitleCharacters)
-                            }
+        page(3, title: "Give me your most urgent deadline",
+             button: AlbusButton(
+                title: "Build my plan",
+                isEnabled: taskTitle.trimmingCharacters(in: .whitespaces).count >= 2,
+                // The first plan is the first thing that could go to the AI, so
+                // permission is asked here, once, and not again on a later visit.
+                action: { if preferences.aiAllowed == nil { step = .aiPermission } else { begin() } })) {
+            Field("Task name") {
+                FieldInput(label: "Task name", prompt: "e.g. History term paper", text: $taskTitle)
+                    .textInputAutocapitalization(.sentences)
+                    .onChange(of: taskTitle) {
+                        if taskTitle.serverLength > NewAssignment.maxTitleCharacters {
+                            taskTitle = taskTitle.cappedForServer(NewAssignment.maxTitleCharacters)
                         }
-                        .padding(Tokens.Spacing.m)
-                        .background(Tokens.Glass.fill,
-                                    in: RoundedRectangle(cornerRadius: Tokens.Radius.control,
-                                                         style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous)
-                                .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-                        }
-                }
-
-                field("What kind of work") {
-                    ChoiceGrid(columns: 3, options: TaskType.offered,
-                               selection: Binding(
-                                get: { TaskType(storedValue: taskType) },
-                                set: { taskType = $0.rawValue })) { $0.title }
-                }
-
-                field("Deadline") {
-                    DatePicker("", selection: $deadline, in: Date.now...,
-                               displayedComponents: [.date, .hourAndMinute])
-                        .labelsHidden()
-                        .datePickerStyle(.compact)
-                }
-
-                field("About how long") {
-                    VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                        Text("\(hours, format: .number.precision(.fractionLength(1))) hours")
-                            .font(Tokens.Typography.label)
-                            .foregroundStyle(Tokens.Palette.ink)
-                        Slider(value: $hours, in: 0.5...20, step: 0.5)
-                            .tint(Tokens.Palette.accent)
                     }
-                }
             }
+
+            SectionTitle("What kind of work")
+            ChoiceGrid(options: TaskType.offered,
+                       selection: Binding(
+                        get: { TaskType(storedValue: taskType) },
+                        set: { if let chosen = $0 { taskType = chosen.rawValue } })) { $0.title }
+
+            HStack(spacing: 8) {
+                Text("Deadline")
+                    .style(.label)
+                    .foregroundStyle(Tokens.Palette.grey)
+                Spacer(minLength: 0)
+                DateTimePills(date: $deadline, earliest: .now, height: 44)
+            }
+            .padding(.leading, 18)
+            .padding([.vertical, .trailing], 10)
+            .background(Tokens.Palette.box,
+                        in: RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
+
+            HoursField(hours: $hours, range: 0.5...20)
         }
     }
 
@@ -203,72 +169,43 @@ struct OnboardingFlow: View {
     // MARK: - 3. Building
 
     private var buildingStep: some View {
-        VStack(spacing: Tokens.Spacing.xl) {
-            Spacer()
-            ZStack {
-                Circle()
-                    .fill(Tokens.Palette.accent.opacity(0.12))
-                    .frame(width: 200, height: 200)
-                    .blur(radius: 20)
-                // Albus, not a generic SF Symbol leaf — the mascot should be the
-                // first thing a student meets, not a placeholder standing in for
-                // it. `.calm` because there is no workload to reflect yet; the
-                // pulse is the same breathing rhythm Focus Mode uses while it
-                // waits.
-                AlbusCactus(size: 72, mood: .calm)
-                    // Still for a student who asked the system for less
-                    // motion, including one who asks while this is open:
-                    // turned off, a plain animation takes over from the
-                    // repeat, which is what ends it.
-                    .scaleEffect(pulses ? 1.06 : 0.96)
-                    .animation(pulses ? .easeInOut(duration: 1.6).repeatForever(autoreverses: true)
-                                      : .default,
-                              value: pulses)
-                    .onAppear { pulsing = true }
-            }
-            VStack(spacing: Tokens.Spacing.s) {
-                Text("Building your plan.")
-                    .font(Tokens.Typography.heading)
-                    .foregroundStyle(Tokens.Palette.ink)
-                Text("Give me a moment.")
-                    .font(Tokens.Typography.body)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-            }
-            Spacer()
-            ProgressBar(fraction: 0.66)
-                .padding(.horizontal, Tokens.Spacing.xl)
-                .padding(.bottom, Tokens.Spacing.xxl)
+        // Albus, not a generic symbol: the mascot is the first thing a student
+        // meets. `.calm` because there is no workload to reflect yet.
+        VioletPage(window: BigWindow(title: "Building your plan", line: "Give me a moment.", figure: 248)) {
+            // It never says how far along it is, because nobody knows; it only
+            // breathes, slowly, so the page is not mistaken for a stuck one.
+            Capsule()
+                .fill(.white.opacity(0.28))
+                .overlay(alignment: .leading) {
+                    GeometryReader { track in
+                        Capsule().fill(.white)
+                            .frame(width: track.size.width * (pulses ? 0.72 : 0.6))
+                            // Still for a student who asked the system for less
+                            // motion, including one who asks while this is
+                            // open: turned off, a plain animation takes over
+                            // from the repeat, which is what ends it.
+                            .animation(pulses ? .easeInOut(duration: 1.6).repeatForever(autoreverses: true)
+                                              : .default, value: pulses)
+                    }
+                }
+                .frame(height: 6)
+                .padding(.bottom, 23)
+                .onAppear { pulsing = true }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Building your plan")
     }
 
     // MARK: - 4. Meet Albus
 
     private var meetAlbusStep: some View {
-        VStack(spacing: Tokens.Spacing.xl) {
-            Spacer()
-            GlassCard {
-                VStack(spacing: Tokens.Spacing.s) {
-                    Text(preferences.firstName.isEmpty
-                         ? "Your plan is ready."
-                         : "Hey \(preferences.firstName), your plan is ready.")
-                        .font(Tokens.Typography.cardTitle)
-                        .foregroundStyle(Tokens.Palette.ink)
-                        .multilineTextAlignment(.center)
-                    Text("It's waiting on Home. Add anything else you need to plan with the + button.")
-                        .font(Tokens.Typography.body)
-                        .foregroundStyle(Tokens.Palette.inkSecondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.horizontal, Tokens.Spacing.xl)
-
-            AlbusCactus(size: 72, mood: .calm)
-
-            Spacer()
-            PrimaryButton(title: "Show me") {
+        // A pasted name can be any length, and this title has a fixed window.
+        let greets = !preferences.firstName.isEmpty && preferences.firstName.count <= 20
+        return VioletPage(window: BigWindow(
+            title: greets ? "Hey \(preferences.firstName),\nyour plan is ready" : "Your plan is ready",
+            line: "Add anything else you need to plan with the + button.",
+            figure: 248, bloom: bloom)) {
+            AlbusButton(title: "Show me", kind: .white) {
                 // The permission ask, at the only moment it is obviously
                 // reasonable: a plan now exists, so there is something to be
                 // notified *about*.
@@ -284,8 +221,10 @@ struct OnboardingFlow: View {
                     Analytics.shared.record(.onboardingDone)
                 }
             }
-                .padding(.horizontal, Tokens.Spacing.xl)
-                .padding(.bottom, Tokens.Spacing.xxl)
+        }
+        // The first plan is something to be glad about: his bud opens.
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.9).delay(0.35)) { bloom = 1 }
         }
     }
 
@@ -320,181 +259,6 @@ struct OnboardingFlow: View {
             // A failed generation must not trap the student in onboarding: the
             // assignment is saved either way, and Task detail explains the gap.
             step = .meetAlbus
-        }
-    }
-
-    private func field<Content: View>(_ label: String,
-                                      @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-            Text(label.uppercased())
-                .font(Tokens.Typography.overline)
-                .tracking(Tokens.Tracking.overline)
-                .foregroundStyle(Tokens.Palette.inkMuted)
-            content()
-        }
-    }
-}
-
-/// Shared chrome for the two form steps.
-private struct OnboardingScaffold<Content: View>: View {
-    let progress: Double
-    let title: String
-    let subtitle: String
-    let actionTitle: String
-    let isEnabled: Bool
-    let action: () -> Void
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ProgressBar(fraction: progress)
-                .padding(.horizontal, Tokens.Spacing.xl)
-                .padding(.top, Tokens.Spacing.l)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: Tokens.Spacing.xl) {
-                    VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                        Text(title)
-                            .font(Tokens.Typography.title)
-                            .foregroundStyle(Tokens.Palette.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(subtitle)
-                            .font(Tokens.Typography.body)
-                            .foregroundStyle(Tokens.Palette.inkSecondary)
-                    }
-                    content
-                }
-                .padding(.horizontal, Tokens.Spacing.xl)
-                .padding(.top, Tokens.Spacing.xl)
-                .padding(.bottom, Tokens.Spacing.xl)
-            }
-            .scrollContentBackground(.hidden)
-            .scrollDismissesKeyboard(.interactively)
-
-            PrimaryButton(title: actionTitle, isEnabled: isEnabled, action: action)
-                .padding(.horizontal, Tokens.Spacing.xl)
-                .padding(.bottom, Tokens.Spacing.xl)
-        }
-    }
-}
-
-/// A grid of single-choice chips.
-private struct ChoiceGrid<Option: Identifiable & Hashable>: View {
-    let columns: Int
-    let options: [Option]
-    @Binding var selection: Option
-    let title: (Option) -> String
-
-    var body: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: Tokens.Spacing.s),
-                           count: columns),
-            spacing: Tokens.Spacing.s
-        ) {
-            ForEach(options) { option in
-                let isSelected = option == selection
-                Button { selection = option } label: {
-                    Text(title(option))
-                        .font(Tokens.Typography.label)
-                        .foregroundStyle(isSelected ? .white : Tokens.Palette.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(
-                            isSelected ? AnyShapeStyle(Tokens.Palette.accent)
-                                       : AnyShapeStyle(Tokens.Glass.fill),
-                            in: RoundedRectangle(cornerRadius: Tokens.Radius.control,
-                                                 style: .continuous)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous)
-                                .strokeBorder(isSelected ? .clear : Tokens.Palette.hairline,
-                                              lineWidth: 0.5)
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            }
-        }
-    }
-}
-
-/// `ChoiceGrid` for values that are already codes rather than model types.
-///
-/// The subject and component grids choose between strings that came out of the
-/// bundled curriculum data, and wrapping each one in an `Identifiable` shim just
-/// to satisfy a generic constraint would be more code than this.
-private struct CodeGrid: View {
-    let columns: Int
-    let options: [(value: String, title: String)]
-    @Binding var selection: String
-
-    var body: some View {
-        ChipGrid(columns: columns, options: options,
-                 isSelected: { $0 == selection },
-                 toggle: { selection = $0 })
-    }
-}
-
-/// The same grid, but any number of chips can be on at once.
-private struct MultiChoiceGrid: View {
-    let columns: Int
-    let options: [(value: String, title: String)]
-    @Binding var selection: Set<String>
-
-    var body: some View {
-        ChipGrid(columns: columns, options: options,
-                 isSelected: { selection.contains($0) },
-                 toggle: { code in
-                     if selection.contains(code) { selection.remove(code) }
-                     else { selection.insert(code) }
-                 })
-    }
-}
-
-/// What both grids are made of. Kept separate from `ChoiceGrid` rather than
-/// generalising it: that one is bound to a single value of a model type and
-/// making one control serve both would mean a generic signature harder to read
-/// than the two call sites it saves.
-private struct ChipGrid: View {
-    let columns: Int
-    let options: [(value: String, title: String)]
-    let isSelected: (String) -> Bool
-    let toggle: (String) -> Void
-
-    var body: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: Tokens.Spacing.s),
-                           count: columns),
-            spacing: Tokens.Spacing.s
-        ) {
-            ForEach(options, id: \.value) { option in
-                let on = isSelected(option.value)
-                Button { toggle(option.value) } label: {
-                    Text(option.title)
-                        .font(Tokens.Typography.label)
-                        .foregroundStyle(on ? .white : Tokens.Palette.ink)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, Tokens.Spacing.xs)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 44)
-                        .background(
-                            on ? AnyShapeStyle(Tokens.Palette.accent)
-                               : AnyShapeStyle(Tokens.Glass.fill),
-                            in: RoundedRectangle(cornerRadius: Tokens.Radius.control,
-                                                 style: .continuous)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous)
-                                .strokeBorder(on ? .clear : Tokens.Palette.hairline, lineWidth: 0.5)
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? [.isSelected] : [])
-            }
         }
     }
 }

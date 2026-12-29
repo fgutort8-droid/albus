@@ -8,13 +8,15 @@ import SwiftUI
 struct HourRangePicker: View {
     @Binding var from: Int
     @Binding var until: Int
+    /// Two white fields on the page, or two cream ones inside a white box.
+    var isInBox = false
 
     /// The earliest a window may open, and the latest it may close.
     static let earliest = 5
     static let latest = 24
 
     var body: some View {
-        HStack(spacing: Tokens.Spacing.m) {
+        HStack(spacing: 10) {
             hourMenu("From", selection: $from, hours: Array(Self.earliest...(Self.latest - 1)))
             hourMenu("Until", selection: $until, hours: Array((from + 1)...Self.latest))
         }
@@ -39,34 +41,35 @@ struct HourRangePicker: View {
     }
 
     private func hourMenu(_ title: String, selection: Binding<Int>, hours: [Int]) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-            Text(title)
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-            Menu {
-                Picker(title, selection: selection) {
-                    ForEach(hours, id: \.self) { Text(Self.label($0)).tag($0) }
+        let value = Self.label(selection.wrappedValue)
+        return MenuButton(options: hours.map { ($0, Self.label($0)) }, selection: selection, isNarrow: true) {
+            if isInBox {
+                HStack(spacing: 6) {
+                    Text(title).style(.line).foregroundStyle(Tokens.Palette.grey)
+                    Text(value).style(.bodyBold.digits).foregroundStyle(Tokens.Palette.ink)
+                    Spacer(minLength: 0)
+                    Icon.caretDown.image(16).foregroundStyle(Tokens.Palette.violetDeep)
                 }
-            } label: {
-                HStack {
-                    Text(Self.label(selection.wrappedValue))
-                        .font(Tokens.Typography.label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 12)
+                .frame(height: 46)
+                .background(Tokens.Palette.page,
+                            in: RoundedRectangle(cornerRadius: Tokens.Radius.day, style: .continuous))
+            } else {
+                Field(title) {
+                    Text(value)
+                        .style(.value.digits)
                         .foregroundStyle(Tokens.Palette.ink)
-                    Spacer()
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                }
-                .padding(Tokens.Spacing.m)
-                .background(Tokens.Glass.fill,
-                            in: RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous)
-                        .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
+                } trailing: {
+                    Icon.caretDown.image(18).foregroundStyle(Tokens.Palette.violetDeep)
                 }
             }
-            .accessibilityLabel("\(title) \(Self.label(selection.wrappedValue))")
         }
+        // Combined, not ignored: the button inside is what a double tap opens.
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title) \(value)")
+        .accessibilityAddTraits(.isButton)
         .frame(maxWidth: .infinity)
     }
 }

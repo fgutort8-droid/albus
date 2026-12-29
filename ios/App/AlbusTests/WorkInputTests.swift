@@ -227,7 +227,7 @@ struct WorkInputTests {
     @Test("only a Continue button that follows this rule leads from the work to its rubric")
     func theButtonFollowsTheRule() throws {
         let screen = try Self.screen()
-        #expect(screen.contains(#"PrimaryButton(title: "Continue", isEnabled: work.canContinue) { stage = .rubric }"#))
+        #expect(screen.contains(#"AlbusButton(title: "Continue", isEnabled: work.canContinue) { stage = .rubric }"#))
         #expect(screen.components(separatedBy: "stage = .rubric").count - 1 == 1)
         #expect(screen.components(separatedBy: "{ work.useTheBox() }").count - 1 == 2,
                 "the text can be kept while a file is being read and after it couldn't be")

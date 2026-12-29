@@ -6,22 +6,17 @@ import SwiftUI
 
 /// One placeholder shape: a line of text, a number, a badge.
 ///
-/// With no `width` it fills the width it is offered; with a `fraction` it takes
-/// that share of it, which is how a paragraph of lines gets a ragged edge.
+/// With no `width` it fills the width it is offered.
 struct SkeletonBar: View {
     var width: CGFloat?
-    var fraction: CGFloat = 1
-    var height: CGFloat = 10
-    var cornerRadius: CGFloat = 5
+    var height: CGFloat = 14
+    var cornerRadius: CGFloat = 8
 
     var body: some View {
         if let width {
             shape.frame(width: width, height: height)
         } else {
-            GeometryReader { proxy in
-                shape.frame(width: proxy.size.width * min(max(fraction, 0), 1))
-            }
-            .frame(height: height)
+            shape.frame(height: height)
         }
     }
 
@@ -34,7 +29,7 @@ struct SkeletonBar: View {
 enum Skeleton {
     /// Warm grey, the hairline colour: visible on white cards and on the page
     /// background without competing with the content around it.
-    static let fill = Tokens.Palette.hairline
+    static let fill = Tokens.Palette.line
     /// One sweep of the shine across a skeleton.
     static let sweep: TimeInterval = 1.4
 }

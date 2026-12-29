@@ -6,49 +6,51 @@ import AlbusCore
 /// hides this message and cannot change an entitlement.
 struct EntitlementRefreshNotice: View {
     @Environment(EntitlementService.self) private var entitlements
+    /// Smaller, above the button in the plans page's bar.
+    var isInBar = false
 
     var body: some View {
-        // A quiet line, not an amber strip: nothing is lost, and the figures
-        // shown are the last ones the server confirmed. Saying when is what
-        // makes "the last values" something a student can judge.
-        HStack(spacing: Tokens.Spacing.s) {
+        // Nothing is lost, and the figures shown are the last ones the server
+        // confirmed. Saying when is what makes "the last values" something a
+        // student can judge.
+        HStack(spacing: 10) {
             Text(Self.sentence(lastCheckedAt: entitlements.lastCheckedAt))
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
+                .style(isInBar ? .line : .body)
+                .foregroundStyle(Tokens.Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button("Check again") {
-                Task { await entitlements.refresh() }
-            }
-            .font(Tokens.Typography.label)
-            .fontWeight(.semibold)
-            .foregroundStyle(Tokens.Palette.accent)
-            .buttonStyle(.plain)
-            .frame(minHeight: 44)
-            .disabled(entitlements.isLoading)
-            .accessibilityIdentifier("retryEntitlementRefresh")
-
-            Button {
+            retry
+                .fixedSize()
+                .accessibilityIdentifier("retryEntitlementRefresh")
+            IconTap(icon: .cross, size: 18, label: "Dismiss plan warning") {
                 entitlements.dismissRefreshFailure()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss plan warning")
+            .foregroundStyle(Tokens.Palette.onAmber)
+            .padding(.horizontal, -10)
         }
+        .padding(.vertical, isInBar ? -14 : -4)
+        .box(.amber, corner: isInBar ? Tokens.Radius.choice : Tokens.Radius.box)
         // Without `.contain`, an identifier on a stack is stamped onto every
         // element inside it: Retry and dismiss both became
         // "entitlementRefreshFailure", and Retry's own identifier was lost.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("entitlementRefreshFailure")
-        // A short drop, not its whole height: it belongs to the plan it sits
-        // above, and should not seem to fall in from the section before.
+        // A short drop, not its whole height: it belongs to the plan beside
+        // it, and should not seem to fall in from the section before.
         .transition(.opacity.combined(with: .offset(y: -6)))
+    }
+
+    @ViewBuilder private var retry: some View {
+        if isInBar && !entitlements.isLoading {
+            TextLink("Check again") { Task { await entitlements.refresh() } }
+        } else if isInBar {
+            WorkingLine(text: "Checking…")
+        } else {
+            AlbusButton(title: "Check again", kind: .soft, isSmall: true, hugs: true,
+                        isBusy: entitlements.isLoading) {
+                Task { await entitlements.refresh() }
+            }
+        }
     }
 
     /// "As of 9:14. Couldn't check your plan for changes."

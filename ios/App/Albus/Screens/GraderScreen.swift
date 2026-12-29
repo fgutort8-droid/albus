@@ -196,39 +196,16 @@ struct GraderScreen: View {
         resumedJob ? (marking.current?.isBlind ?? isBlind) : isBlind
     }
 
-    private var markingWordCount: Int {
-        resumedJob ? (marking.current?.wordCount ?? 0) : work.wordCount
-    }
-
-    /// How many criterion cards the waiting screen sketches: one per criterion
-    /// of the rubric being marked against, within reason, or three when blind.
-    private var skeletonCriteria: Int {
-        Self.skeletonCriteria(rubricItems: (chosenRubric ?? chosenAssignment?.rubric)?.items.count ?? 0)
-    }
-
-    static func skeletonCriteria(rubricItems: Int) -> Int {
-        rubricItems <= 0 ? 3 : min(rubricItems, 6)
-    }
-
     var body: some View {
-        Group {
-            // The result owns the whole screen.
-            //
-            // It has its own `ScrollView`, and putting that inside this one
-            // gave a long grading two nested scrollers fighting each other —
-            // the criteria list would scroll to its end and then the page
-            // underneath would start moving. The flow's own footer rides above
-            // it as a safe-area inset instead.
+        // Not a `Group`, which hands what follows to each page in turn: moving
+        // from one step to the next would then count as leaving the Grader.
+        ZStack {
             if stage == .result, let result {
-                GradeResultView(grading: result)
-                    .safeAreaInset(edge: .bottom) { resultFooter }
+                GradeResultView(grading: result) { afterResult }
             } else {
                 flow
             }
         }
-        .scrollContentBackground(.hidden)
-        .navigationTitle("Albus Grader")
-        .navigationBarTitleDisplayMode(.inline)
         .task {
             // Back while a marking is still running: watch that one finish
             // rather than start a new flow beside it.
@@ -265,6 +242,7 @@ struct GraderScreen: View {
         .sheet(isPresented: $showingPaywall) { PaywallScreen() }
         .sheet(isPresented: $askingAI) {
             AIPermissionView(
+                isSheet: true,
                 onAllow: {
                     preferences.aiAllowed = true
                     askingAI = false
@@ -318,78 +296,67 @@ struct GraderScreen: View {
         }
     }
 
-    /// Every stage that is a question rather than an answer.
-    private var flow: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.xl) {
-                switch stage {
-                case .start:        startStage
-                case .work:         workStage
-                case .rubric:       rubricStage
-                case .marking:      markingStage
-                case .result:       resultStage
-                }
-            }
-            // The plan warning arrives and leaves with its own short move;
-            // nothing changes the flag inside an animation of its own.
-            .animation(Tokens.Motion.quick, value: entitlements.refreshFailed)
-            .padding(Tokens.Spacing.xl)
+    /// Every stage that is a question rather than an answer. Each is a page of
+    /// its own, so each opens at its top.
+    @ViewBuilder private var flow: some View {
+        switch stage {
+        case .start: startPage
+        case .work: workPage
+        case .rubric: rubricPage
+        case .marking: markingPage
+        case .result: failurePage
         }
     }
 
+    private var back: WindowLook.TopRow { .back(nil, label: "Back") { dismiss() } }
+
     // MARK: - 0 · Start
 
-    @ViewBuilder private var startStage: some View {
-        if entitlements.refreshFailed {
-            EntitlementRefreshNotice()
-        }
-
-        card(rail: Tokens.Palette.accent) {
-            // No model is named anywhere in the Grader. Which one marks is
-            // ours to change, and the student is choosing a marking, not a model.
-            HStack {
-                Text("A full grading")
-                    .font(Tokens.Typography.overline).fontWeight(.bold)
-                    .foregroundStyle(Tokens.Palette.accent)
-                    .padding(.horizontal, Tokens.Spacing.s)
-                    .padding(.vertical, 3)
-                    .background(Tokens.Palette.accentWash, in: Capsule())
-                Spacer()
-                meter
+    private var startPage: some View {
+        WindowPage(startWindow) {
+            if entitlements.refreshFailed {
+                EntitlementRefreshNotice()
             }
-            Text("Estimates a mark against your rubric and gives feedback, "
-                 + "with examples from your writing. Your teacher's mark may differ.")
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-        }
+            historyLink
 
-        VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
-            SectionHeader(label: "How it works") { EmptyView() }
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                HStack(alignment: .top, spacing: Tokens.Spacing.m) {
-                    Text("\(index + 1)")
-                        .font(Tokens.Typography.caption).fontWeight(.bold)
-                        .foregroundStyle(Tokens.Palette.accent)
-                        .frame(width: 22, height: 22)
-                        .background(Tokens.Palette.accentWash, in: Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(step.0).font(Tokens.Typography.cardTitle)
+            SectionTitle("How it works", isFirst: gradings.isEmpty && !entitlements.refreshFailed)
+            VStack(spacing: 0) {
+                ForEach(Array(["Give me the work", "Say what marks it", "Get the marks back"].enumerated()),
+                        id: \.offset) { index, step in
+                    HStack(spacing: 14) {
+                        Text("\(index + 1)")
+                            .style(.number)
+                            .foregroundStyle(Tokens.Palette.grey)
+                            .frame(width: 22, alignment: .leading)
+                        Text(step)
+                            .style(.bodyStrong)
                             .foregroundStyle(Tokens.Palette.ink)
-                        Text(step.1).font(Tokens.Typography.caption)
-                            .foregroundStyle(Tokens.Palette.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
                     }
+                    .frame(minHeight: 46)
+                    .accessibilityElement(children: .combine)
                 }
             }
+            .box(isTight: true)
+            PageLine("Your teacher's mark may differ.")
         }
+        // The plan warning arrives and leaves with its own short move; nothing
+        // changes the flag inside an animation of its own.
+        .animation(Tokens.Motion.quick, value: entitlements.refreshFailed)
+    }
 
-        if grader.hasAny {
-            PrimaryButton(title: "Grade a piece of work") { stage = .work }
-        } else {
-            blockedCard
-        }
-
-        historyLink
+    /// No model is named anywhere in the Grader. Which one marks is ours to
+    /// change, and the student is choosing a marking, not a model.
+    private var startWindow: WindowLook {
+        guard grader.hasAny else { return blockedWindow }
+        return WindowLook(top: back, title: "Albus Grader",
+                          // The allowance in the plan's own terms: one number
+                          // from one window, the one the server enforces.
+                          line: grader.remaining.map { "\($0) left this week" } ?? "No plan limit",
+                          figure: .albus(),
+                          button: AlbusButton(title: "Grade a piece of work", kind: .white, hugs: true) {
+                              stage = .work
+                          })
     }
 
     /// Everything marked before.
@@ -399,135 +366,87 @@ struct GraderScreen: View {
     /// screen they can still do.
     @ViewBuilder private var historyLink: some View {
         if !gradings.isEmpty {
-            NavigationLink {
-                Screen { GradingHistoryScreen() }
-            } label: {
-                HStack(spacing: Tokens.Spacing.m) {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .foregroundStyle(Tokens.Palette.accent)
-                        .frame(width: 32, height: 32)
-                        .background(Tokens.Palette.accentWash,
-                                    in: RoundedRectangle(cornerRadius: Tokens.Radius.chip))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Marked work")
-                            .font(Tokens.Typography.cardTitle)
-                            .foregroundStyle(Tokens.Palette.ink)
-                        Text(gradings.count == 1
-                             ? "1 grading, kept"
-                             : "\(gradings.count) gradings, kept")
-                            .font(Tokens.Typography.caption)
-                            .foregroundStyle(Tokens.Palette.inkSecondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                }
-                .padding(Tokens.Spacing.l)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Tokens.Palette.cardSurface,
-                            in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                        .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-                }
-            }
-            .buttonStyle(.plain)
+            markedWork(line: gradings.count == 1 ? "1 grading, kept" : "\(gradings.count) gradings, kept")
         }
     }
 
-    private var steps: [(String, String)] {
-        [("Give me the work", "Pick a task, upload a file, photograph it, or paste it."),
-         ("Say what marks it", "A rubric you've saved, or one you hand me now."),
-         ("Get the marks back", "Estimated marks and feedback, with examples from your writing.")]
+    private func markedWork(line: String? = nil) -> some View {
+        NavigationLink {
+            Screen { GradingHistoryScreen() }
+        } label: {
+            RowBox("Marked work", line: line, trailing: { RowArrow() })
+        }
+        .buttonStyle(PressStyle())
     }
 
     // MARK: - 1 · The work
 
-    @ViewBuilder private var workStage: some View {
-        stageTitle("What am I marking?",
-                   "Pick a task to use its title and saved rubric. Add the work below.")
-
-        // Arriving from an assignment answers this question before the student
-        // sees the screen. Saying so is the difference between "already sorted"
-        // and "my tap did nothing".
-        if let chosen = chosenAssignment {
-            AlbusNote("Marking ", naming: chosen.title, ". Pick another below to change it.")
-        }
-
-        if !markableAssignments.isEmpty {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                SectionHeader(label: "Your work") { EmptyView() }
-                ForEach(markableAssignments) { assignment in
-                    Button { choose(assignment) } label: {
-                        assignmentRow(assignment)
+    private var workPage: some View {
+        WindowPage(WindowLook(top: back, title: "What am I marking?", bottomSpace: 22)) {
+            // Arriving from an assignment answers this question before the
+            // student sees the screen, so its row is already lit.
+            if !markableAssignments.isEmpty {
+                pickList {
+                    ForEach(markableAssignments) { assignment in
+                        let rubric = assignment.rubric != nil ? "Rubric on file" : "No rubric saved"
+                        // Finished work is listed on purpose; without the word,
+                        // a student wonders why a task they completed is here.
+                        pickRow(assignment.title,
+                                line: assignment.statusValue == .completed ? "Finished · \(rubric)" : rubric,
+                                isOn: chosenAssignment?.id == assignment.id) { choose(assignment) }
                     }
-                    .buttonStyle(.plain)
                 }
             }
-        }
 
-        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-            SectionHeader(label: "Or bring it in") { EmptyView() }
-            importRow("Upload a file", "PDF or plain text", "arrow.up.doc") { importing = true }
-            importRow("Choose a photo", "Clear handwriting works best", "photo") {
-                workPhotoPicking = true
+            SectionTitle("Add the work below", isFirst: markableAssignments.isEmpty)
+            pair {
+                importBox("Upload a file", line: "PDF or plain text", icon: .file) { importing = true }
+                importBox("Choose a photo", line: "Clear handwriting works best", icon: .photo) { workPhotoPicking = true }
             }
-        }
 
-        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-            SectionHeader(label: "Or paste it") { EmptyView() }
-            TextEditor(text: $work.text)
-                .font(Tokens.Typography.body)
-                .frame(minHeight: 160)
-                .scrollContentBackground(.hidden)
-                .padding(Tokens.Spacing.m)
-                .background(Tokens.Palette.cardSurface,
-                            in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                        .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-                }
-        }
-
-        if work.isReading {
-            HStack {
-                WorkingLine(text: "Reading it…")
-                Spacer()
-                // A photo can take long to come from iCloud. A text that is
-                // there already doesn't have to wait for it.
-                if !work.text.isEmpty {
-                    Button { work.useTheBox() } label: {
-                        Text("Keep my text")
-                            .font(Tokens.Typography.label)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Tokens.Palette.accent)
-                            // Inside the label, so the whole height takes a tap.
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
+            if work.isReading {
+                HStack(spacing: 12) {
+                    WorkingLine(text: "Reading it…")
+                    Spacer(minLength: 0)
+                    // A photo can take long to come from iCloud. A text that is
+                    // there already doesn't have to wait for it.
+                    if !work.text.isEmpty {
+                        AlbusButton(title: "Keep my text", kind: .soft, isSmall: true, hugs: true) { work.useTheBox() }
                     }
-                    .buttonStyle(.plain)
+                }
+                .padding(.vertical, -8)
+                .box()
+            }
+            if let unread = work.failure {
+                ProblemBox(title: unread.headline(fromPhoto: work.failedPhoto),
+                           message: unread.message(fromPhoto: work.failedPhoto)) {
+                    if work.failedPhoto {
+                        AlbusButton(title: "Choose another photo", isSmall: true, hugs: true) { workPhotoPicking = true }
+                    } else {
+                        AlbusButton(title: "Choose another file", isSmall: true, hugs: true) { importing = true }
+                    }
+                    // An older text may still be in the box. Using it is a choice.
+                    AlbusButton(title: work.text.isEmpty ? "Paste instead" : "Keep my text",
+                                kind: .soft, isSmall: true, hugs: true) { work.useTheBox() }
                 }
             }
-        }
-        if let unread = work.failure {
-            ProblemCard(title: unread.headline(fromPhoto: work.failedPhoto),
-                        message: unread.message(fromPhoto: work.failedPhoto)) {
-                if work.failedPhoto {
-                    CardButton(title: "Choose another photo") { workPhotoPicking = true }
-                } else {
-                    CardButton(title: "Choose another file") { importing = true }
+            // An unread file stands where the empty box was, until the student
+            // says they will paste.
+            if work.failure == nil || !work.text.isEmpty {
+                Field("Or paste it", hint: readLine) {
+                    FieldEditor(prompt: "", text: $work.text, minHeight: 92)
+                        .accessibilityLabel("Or paste it")
                 }
-                // An older text may still be in the box. Using it is a choice.
-                CardButton(title: work.text.isEmpty ? "Paste instead" : "Keep my text",
-                           style: .secondary) { work.useTheBox() }
             }
-        }
-        if let label = work.label, !work.text.isEmpty {
-            AlbusNote("Read ", naming: label, " — \(work.wordCount) words.", isBusy: true)
-        }
 
-        PrimaryButton(title: "Continue", isEnabled: work.canContinue) { stage = .rubric }
+            AlbusButton(title: "Continue", isEnabled: work.canContinue) { stage = .rubric }
+                .padding(.top, 18)
+        }
+    }
+
+    private var readLine: String? {
+        guard let label = work.label, !work.text.isEmpty else { return nil }
+        return "Read \(label) — \(work.wordCount) words."
     }
 
     /// What the picker offers, and why it is not simply "active work".
@@ -539,7 +458,7 @@ struct GraderScreen: View {
     ///
     /// **Whatever the screen was opened with is always first, and never cut.**
     /// Arriving from an assignment pre-selects it in `.task`, but the checkmark
-    /// is drawn by `assignmentRow`, which only exists for rows in this list. An
+    /// is drawn by its row, which only exists for work in this list. An
     /// assignment that was finished, or sat past the cap, was selected with
     /// nothing on screen saying so — indistinguishable from a broken button.
     private var markableAssignments: [Assignment] {
@@ -571,70 +490,69 @@ struct GraderScreen: View {
 
     // MARK: - 2 · The rubric
 
-    @ViewBuilder private var rubricStage: some View {
-        stageTitle("What should I mark it against?",
-                   "Your rubric gives Albus criteria for estimating a mark.")
+    private var rubricPage: some View {
+        WindowPage(WindowLook(top: back, title: "What should I mark it against?", bottomSpace: 22)) {
+            // A rubric written here that the server turned away, or a photo
+            // Albus could not read. Both were set and never shown: a rubric
+            // past the plan's limit looked saved, and a failed photo did
+            // nothing at all.
+            if let syncFailure {
+                ProblemBox(sentence: syncFailure)
+            }
+            if rubrics.isEmpty { addRubric }
 
-        // A rubric written here that the server turned away, or a photo Albus
-        // could not read. Both were set and never shown: a rubric past the
-        // plan's limit looked saved, and a failed photo did nothing at all.
-        if let syncFailure {
-            ProblemLine(message: syncFailure)
-        }
-
-        if !rubrics.isEmpty {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                SectionHeader(label: "Saved rubrics") { EmptyView() }
+            pickList {
                 ForEach(rubrics.prefix(6)) { rubric in
-                    Button {
+                    pickRow(rubric.name, line: rubric.summary, isOn: chosenRubric?.id == rubric.id) {
                         chosenRubric = rubric
                         acceptedBlind = false
-                    } label: {
-                        selectableRow(title: rubric.name,
-                                      detail: rubric.summary,
-                                      selected: chosenRubric?.id == rubric.id)
                     }
-                    .buttonStyle(.plain)
+                }
+                // Blind is offered, never defaulted into silently.
+                pickRow("No extra rubric",
+                        line: "Albus uses your task's saved rubric if it has one. Otherwise, "
+                            + "you get feedback without a grade or marks.",
+                        isOn: acceptedBlind) {
+                    acceptedBlind = true
+                    chosenRubric = nil
                 }
             }
-        }
 
-        if let rubric = chosenRubric,
-           Self.canNarrow(criterionMarks: rubric.sortedItems.map(\.marks)) {
-            criteriaPicker(rubric.sortedItems)
-        }
-
-        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-            SectionHeader(label: "Or add one") { EmptyView() }
-            // The same editor and the same writer the Rubrics tab uses, so a
-            // rubric added here is a real saved rubric rather than a one-off
-            // that vanishes after marking.
-            importRow("Type or paste a rubric", "Saved for next time", "doc.text") {
-                whenRoomForRubric { edit(.empty) }
+            if let rubric = chosenRubric,
+               Self.canNarrow(criterionMarks: rubric.sortedItems.map(\.marks)) {
+                criteriaPicker(rubric.sortedItems)
             }
-            importRow("Choose a photo of a rubric", "From a handout or the board", "photo") {
-                whenRoomForRubric { rubricPhotoPicking = true }
+
+            if needsTotal {
+                ProblemBox(message: "This rubric doesn't say what it's marked out of yet.") {
+                    AlbusButton(title: "Add its total", isSmall: true, hugs: true, isEnabled: canMark) { afterRubric() }
+                }
+            }
+
+            if !rubrics.isEmpty {
+                SectionTitle("Or add one")
+                addRubric
+            }
+
+            if !needsTotal {
+                AlbusButton(title: "Mark my work", isEnabled: canMark) { afterRubric() }
+                    .padding(.top, 18)
             }
         }
+    }
 
-        // Blind is offered, never defaulted into silently.
-        Button { acceptedBlind = true; chosenRubric = nil } label: {
-            blindOption
-        }
-        .buttonStyle(.plain)
+    private var canMark: Bool {
+        (chosenRubric != nil || acceptedBlind || chosenAssignment?.rubric != nil)
+            && criteriaToMark != []
+    }
 
-        if needsTotal {
-            Text("This rubric doesn't say what it's marked out of yet.")
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-
-        PrimaryButton(title: needsTotal ? "Add its total" : "Mark my work",
-                      isEnabled: (chosenRubric != nil || acceptedBlind
-                                  || chosenAssignment?.rubric != nil)
-                                 && criteriaToMark != []) {
-            afterRubric()
+    /// The same editor and the same writer the Rubrics tab uses, so a rubric
+    /// added here is a real saved rubric rather than a one-off that vanishes
+    /// after marking.
+    private var addRubric: some View {
+        pair {
+            importBox("Type or paste a rubric", icon: .file) { whenRoomForRubric { edit(.empty) } }
+            importBox("Choose a photo of a rubric", icon: .photo) { whenRoomForRubric { rubricPhotoPicking = true } }
         }
     }
 
@@ -656,24 +574,39 @@ struct GraderScreen: View {
 
     /// The chosen rubric's criteria, each ticked to be marked. Leaving one out
     /// marks the work on the rest only, and the total is theirs.
-    private func criteriaPicker(_ items: [RubricItem]) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-            SectionHeader(label: "Criteria to mark") { EmptyView() }
+    @ViewBuilder private func criteriaPicker(_ items: [RubricItem]) -> some View {
+        SectionTitle("Criteria to mark")
+        VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                let isOn = !leftOutCriteria.contains(index)
                 Button {
-                    if leftOutCriteria.contains(index) {
-                        leftOutCriteria.remove(index)
-                    } else {
-                        leftOutCriteria.insert(index)
-                    }
+                    if isOn { leftOutCriteria.insert(index) } else { leftOutCriteria.remove(index) }
                 } label: {
-                    selectableRow(title: item.displayName,
-                                  detail: Self.criterionDetail(marks: item.marks, guidance: item.guidance),
-                                  selected: !leftOutCriteria.contains(index))
+                    HStack(spacing: 16) {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(isOn ? Tokens.Palette.violet : .clear)
+                            .strokeBorder(isOn ? .clear : Tokens.Palette.mark, lineWidth: 1.5)
+                            .overlay { if isOn { Icon.check.image(15).foregroundStyle(.white) } }
+                            .frame(width: 24, height: 24)
+                        Text(item.displayName)
+                            .style(isOn ? .bodyStrong : .body)
+                            .foregroundStyle(isOn ? Tokens.Palette.ink : Tokens.Palette.grey)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(Self.criterionDetail(marks: item.marks, guidance: item.guidance))
+                            .style(.line.digits)
+                            .foregroundStyle(Tokens.Palette.grey)
+                    }
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 46)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
+                .accessibilityAddTraits(isOn ? [.isSelected] : [])
             }
         }
+        .box(isTight: true)
     }
 
     static func criterionDetail(marks: Int?, guidance: String?) -> String {
@@ -726,36 +659,6 @@ struct GraderScreen: View {
         }
     }
 
-    private var blindOption: some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-            HStack(spacing: Tokens.Spacing.s) {
-                AlbusCactus(size: 26, mood: .cooked)
-                Text("No extra rubric")
-                    .font(Tokens.Typography.cardTitle)
-                    .foregroundStyle(Tokens.Palette.ink)
-                Spacer()
-                if acceptedBlind {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Tokens.Palette.accent)
-                }
-            }
-            Text("Albus uses your task's saved rubric if it has one. Otherwise, "
-                 + "you get feedback without a grade or marks.")
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(Tokens.Spacing.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tokens.Palette.cardSurface,
-                    in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-        .overlay {
-            RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                .strokeBorder(acceptedBlind ? Tokens.Palette.accent : Tokens.Palette.hairline,
-                              lineWidth: acceptedBlind ? 1.5 : 0.5)
-        }
-    }
-
     // MARK: - 3 · Marking
 
     /// Thirty to forty seconds is a long time to look at a spinner.
@@ -779,63 +682,25 @@ struct GraderScreen: View {
                "Your feedback will appear here when it is ready."]
     }
 
-    @ViewBuilder private var markingStage: some View {
-        VStack(spacing: Tokens.Spacing.l) {
-            AlbusCactus(size: 74, mood: .busy)
-                // A slow breath, not a bounce. The cactus is concentrating.
-                // The repeat only while motion is allowed: turned off, a
-                // plain animation takes over from it, which is what ends it.
-                .scaleEffect(breathes ? 1.04 : 0.97)
-                .animation(breathes ? .easeInOut(duration: 1.6).repeatForever(autoreverses: true)
-                                    : .default,
-                           value: breathes)
-                // And a glance as each line changes, so half a minute of the
-                // same breath reads as reading rather than as a loop.
-                .rotationEffect(.degrees(reduceMotion ? 0 : glance.angle), anchor: .bottom)
-                .offset(y: reduceMotion ? 0 : glance.drop)
-
-            Text(markingIsBlind ? "Reading your work." : "Marking against your rubric.")
-                .font(Tokens.Typography.cardTitle)
-                .foregroundStyle(Tokens.Palette.ink)
-
-            // The lines take turns in one place. Sliding in from below, the
-            // line arriving and the line leaving both ran across the word
-            // count under them at every change.
-            ZStack {
-                // Every line, unseen, so the place is as tall as the tallest.
-                ForEach(markingBeats, id: \.self) { line in
-                    Text(line).hidden().accessibilityHidden(true)
+    private var markingPage: some View {
+        GeometryReader { page in
+            ScrollView {
+                VStack(spacing: 0) {
+                    markingWindow
+                        .frame(height: markingIsBlind ? max(430, page.size.height * 0.694) : page.size.height)
+                    // Known before the result, and what stops a reading being
+                    // taken for a grade.
+                    if markingIsBlind {
+                        ProblemBox(title: GradingBasis.blindTitle, message: GradingBasis.blindLine)
+                            .padding(.horizontal, Tokens.Space.edge)
+                            .padding(.top, 20)
+                            .padding(.bottom, 24)
+                    }
                 }
-                Text(markingBeats[min(beat, markingBeats.count - 1)])
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-                    .id(beat)
-                    .transition(.opacity)
             }
-            .font(Tokens.Typography.caption)
-            .multilineTextAlignment(.center)
-
-            Text("\(markingWordCount) words. This can take a moment.")
-                .font(Tokens.Typography.micro)
-                .foregroundStyle(Tokens.Palette.inkMuted)
-
-            // Nobody has to watch it: the marking carries on without this
-            // screen, and the student hears when it is done.
-            VStack(spacing: Tokens.Spacing.xs) {
-                SecondaryButton(title: "Keep using Albus") { dismiss() }
-                Text("We'll tell you when your feedback is ready.")
-                    .font(Tokens.Typography.micro)
-                    .foregroundStyle(Tokens.Palette.inkMuted)
-            }
-            .padding(.top, Tokens.Spacing.xs)
-
-            // Where the feedback will land, instead of a spinner: every
-            // section of the result, in the places they will appear. Blind as
-            // the marking under way is, which may be one this screen resumed.
-            GradeResultSkeleton(criteria: skeletonCriteria, isBlind: markingIsBlind)
-                .padding(.top, Tokens.Spacing.s)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, Tokens.Spacing.xxl)
+        .windowBar(isLight: true)
         .task {
             breathing = true
             // Stops at the last line rather than looping. Coming back round to
@@ -859,6 +724,68 @@ struct GraderScreen: View {
         }
     }
 
+    private var markingWindow: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            IconTap(icon: .caretLeft, size: 22, label: "Back") { dismiss() }
+                .padding(.leading, -15)
+                .padding(.top, 2)
+
+            Balanced {
+                Text(markingIsBlind ? "Reading your work" : "Marking against your rubric")
+                    .style(.big(34))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, 10)
+
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Spinner(size: 17).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                // The lines take turns in one place, and every line, unseen,
+                // keeps that place as tall as the tallest.
+                ZStack(alignment: .topLeading) {
+                    ForEach(markingBeats, id: \.self) { line in
+                        Text(line).hidden().accessibilityHidden(true)
+                    }
+                    Text(markingBeats[min(beat, markingBeats.count - 1)])
+                        .id(beat)
+                        .transition(.opacity)
+                }
+                .style(.body)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(Tokens.Palette.onViolet)
+            .padding(.top, 10)
+
+            // Nobody has to watch it: the marking carries on without this
+            // screen, and the student hears when it is done.
+            AlbusButton(title: "Keep using Albus", kind: .white, hugs: true) { dismiss() }
+                .padding(.top, 18)
+            Text("This can take a moment. We'll tell you when your feedback is ready.")
+                .style(.body)
+                .foregroundStyle(Tokens.Palette.onViolet)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10)
+
+            BigAlbus(width: markingIsBlind ? 128 : 210) { size in
+                AlbusCactus(size: size, mood: .busy)
+                    // A slow breath, not a bounce. The cactus is concentrating.
+                    // The repeat only while motion is allowed: turned off, a
+                    // plain animation takes over from it, which is what ends it.
+                    .scaleEffect(breathes ? 1.03 : 0.98, anchor: .bottom)
+                    .animation(breathes ? .easeInOut(duration: 1.6).repeatForever(autoreverses: true)
+                                        : .default,
+                               value: breathes)
+                    // And a glance as each line changes, so half a minute of the
+                    // same breath reads as reading rather than as a loop.
+                    .rotationEffect(.degrees(reduceMotion ? 0 : glance.angle), anchor: .bottom)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { BigWindowPaper(light: markingIsBlind ? 230 : 350) }
+    }
+
     /// What Albus does as a marking line changes: leans in, as if reading the
     /// work, or gives a small nod. Out and back, under a second.
     private enum Glance {
@@ -872,8 +799,6 @@ struct GraderScreen: View {
             }
         }
 
-        var drop: CGFloat { self == .nod ? 2 : 0 }
-
         /// Each way.
         var duration: Double { self == .lean ? 0.42 : 0.32 }
     }
@@ -886,194 +811,93 @@ struct GraderScreen: View {
 
     // MARK: - 4 · Result
 
-    /// Sits over the result rather than after it, so it is reachable without
-    /// scrolling to the bottom of a long grading.
-    private var resultFooter: some View {
-        HStack(spacing: Tokens.Spacing.m) {
-            SecondaryButton(title: "Mark something else") { reset() }
-            NavigationLink {
-                Screen { GradingHistoryScreen() }
-            } label: {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Tokens.Palette.accent)
-                    .frame(width: 46, height: 46)
-                    .background(Tokens.Palette.cardSurface, in: Circle())
-                    .overlay { Circle().strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5) }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Marked work")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Tokens.Spacing.xl)
-        .padding(.top, Tokens.Spacing.xl)
-        .padding(.bottom, Tokens.Spacing.m)
-        // The page's own colour, faded in over the result, rather than a
-        // material. A material sized to the buttons drew a grey box across the
-        // feedback, the one thing the student is reading.
-        //
-        // Solid behind the buttons, faded only across the padding above them:
-        // a single gradient stretched to the screen's bottom edge left the
-        // text behind the buttons half visible.
-        .background {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [Self.pageBottom.opacity(0), Self.pageBottom],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: Tokens.Spacing.xl)
-                Self.pageBottom
-            }
-            .ignoresSafeArea(edges: .bottom)
-            .allowsHitTesting(false)
-        }
+    /// What to do once the feedback is read.
+    @ViewBuilder private var afterResult: some View {
+        AlbusButton(title: "Mark something else") { reset() }
+            .padding(.top, 12)
+        markedWork()
     }
 
-    private static let pageBottom = Tokens.Palette.backgroundStops[Tokens.Palette.backgroundStops.count - 1].color
-
-    /// The failure half of the result stage. Still inside the scrolling flow —
-    /// it is four lines, not a document.
-    @ViewBuilder private var resultStage: some View {
-        if let failure {
-            // Running out is the one failure a retry cannot fix, so it does not
-            // offer one, and `blockedCard` says it in full.
-            if failure.isAnswerableByUpgrading {
-                blockedCard
-            } else {
-                // The end of a flow failed, so this is the screen, not a strip:
-                // what did not happen, and what was kept, so nobody fears
-                // starting over. Never "it costs nothing": the phone cannot
-                // know whether the attempt used a marking.
-                VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
-                    AlbusCactus(size: 56, mood: .calm, isWorried: true)
-                    Text(failure.headline)
-                        .font(Tokens.Typography.title)
-                        .tracking(Tokens.Tracking.display)
-                        .foregroundStyle(Tokens.Palette.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(failure.errorDescription ?? "")
-                        .font(Tokens.Typography.body)
-                        .foregroundStyle(Tokens.Palette.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+    /// The failure half of the result stage.
+    ///
+    /// Running out is the one failure a retry cannot fix, so it does not offer
+    /// one, and `blockedWindow` says it in full. For the rest, the end of a
+    /// flow failed, so this is the whole page: what did not happen, and what
+    /// was kept, so nobody fears starting over. Never "it costs nothing": the
+    /// phone cannot know whether the attempt used a marking.
+    @ViewBuilder private var failurePage: some View {
+        if let failure, failure.isAnswerableByUpgrading {
+            WindowPage(blockedWindow) { historyLink }
+        } else {
+            WindowPage(WindowLook(
+                tone: .amber, top: back,
+                title: failure?.headline ?? "",
+                line: failure?.errorDescription,
+                figure: .albus(mood: .calm, isWorried: true),
+                button: AlbusButton(title: "Try again", hugs: true) { startMarking() }
+            )) {
+                // Back from another screen, the work this was about is no
+                // longer held here, so there is nothing to list.
+                if work.text.isEmpty {
+                    Button { stage = .work } label: {
+                        RowBox("Change something first", trailing: { RowArrow() })
+                    }
+                    .buttonStyle(PressStyle())
+                } else {
+                    VStack(spacing: 0) {
+                        keptRow("Work", work.label.map { "\($0) · \(work.wordCount) words" } ?? "\(work.wordCount) words")
+                        keptRow("Rubric", chosenRubric?.name ?? "None")
+                        AlbusButton(title: "Change something first", kind: .soft, isSmall: true) { stage = .work }
+                            .padding(.top, 14)
+                    }
+                    .box()
                 }
-                .accessibilityElement(children: .combine)
-                .onAppear { AccessibilityNotification.Announcement(failure.headline).post() }
-
-                keptSummary
-
-                PrimaryButton(title: "Try again") { startMarking() }
-                Button("Change something first") { stage = .work }
-                    .font(Tokens.Typography.label)
-                    .foregroundStyle(Tokens.Palette.ink)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .buttonStyle(.plain)
+                historyLink
             }
-            historyLink
+            .onAppear {
+                if let failure { AccessibilityNotification.Announcement(failure.headline).post() }
+            }
         }
     }
 
-    /// What a failed marking kept: the work and the rubric.
-    private var keptSummary: some View {
-        VStack(spacing: 0) {
-            keptRow("Work", work.label.map { "\($0) · \(work.wordCount) words" } ?? "\(work.wordCount) words")
-            Divider().overlay(Tokens.Palette.hairline)
-            keptRow("Rubric", chosenRubric?.name ?? "None")
-        }
-        .background(Tokens.Palette.cardSurface,
-                    in: RoundedRectangle(cornerRadius: Tokens.Radius.problemCard, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Tokens.Radius.problemCard, style: .continuous)
-                .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-        }
-    }
-
+    /// One thing a failed marking kept.
     private func keptRow(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Tokens.Spacing.m) {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(label)
-                .font(Tokens.Typography.label)
-                .fontWeight(.regular)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-            Spacer(minLength: Tokens.Spacing.s)
+                .style(.body)
+                .foregroundStyle(Tokens.Palette.grey)
+            Spacer(minLength: 0)
             Text(value)
-                .font(Tokens.Typography.label)
+                .style(.bodyStrong)
                 .foregroundStyle(Tokens.Palette.ink)
                 .multilineTextAlignment(.trailing)
                 .lineLimit(2)
         }
-        .padding(.horizontal, Tokens.Spacing.l)
-        .padding(.vertical, Tokens.Spacing.m + 2)
+        .padding(.vertical, 5)
         .accessibilityElement(children: .combine)
     }
 
     // MARK: - Pieces
 
-    /// The grader's allowance, in the plan's own terms.
-    ///
-    /// Three states, and they are genuinely three. This drew five dots and said
-    /// "3 left this week" while a free student was being stopped by a daily cap
-    /// of two — both numbers true, and together a lie. It now reads one number
-    /// from one window, and that window is the one the server enforces.
     private var grader: EntitlementService.Allowance { entitlements.plan.grader }
-
-    @ViewBuilder private var meter: some View {
-        // Only while there are markings to use. Out of them, or never on this
-        // plan, `blockedCard` further down says so in full — and says the
-        // right one of the two — so the meter repeating it was the same news
-        // twice. `hasAny` checks `isIncluded` before `remaining`, which still
-        // keeps "0 left this week" away from somebody who never had any.
-        if !grader.hasAny {
-            EmptyView()
-        } else if let left = grader.remaining, let limit = grader.limit {
-            HStack(spacing: 6) {
-                HStack(spacing: 3) {
-                    ForEach(0..<limit, id: \.self) { index in
-                        Capsule()
-                            .fill(index < left ? Tokens.Palette.accent
-                                               : Tokens.Palette.hairline)
-                            .frame(width: 14, height: 4)
-                    }
-                }
-                Text("\(left) left this week")
-                    .font(Tokens.Typography.overline)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-            }
-            // A capsule changing colour has nothing to bounce: the app's quick
-            // fade rather than a spring.
-            .animation(Tokens.Motion.quick, value: left)
-        } else {
-            Text("No plan limit")
-                .font(Tokens.Typography.overline)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-        }
-    }
 
     /// Why marking is unavailable, and what to do about it.
     ///
-    /// Two cards, because there are two situations and they want opposite
+    /// Two windows, because there are two situations and they want opposite
     /// sentences. Somebody who has never had a grading needs a price; somebody
     /// who has used this week's needs a date. Showing the second to the first
     /// promises a Monday that never arrives; showing the first to the second
     /// sells a Plus subscriber Plus.
-    private var blockedCard: some View {
+    private var blockedWindow: WindowLook {
         let notOnPlan = !grader.isIncluded
-        return VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
-            AlbusCactus(size: 56, mood: notOnPlan ? .calm : .cooked)
-            Text(notOnPlan
-                 ? "Marking is part of Plus and Pro."
-                 : "That's this week's markings used.")
-                .font(Tokens.Typography.cardTitle)
-                .foregroundStyle(Tokens.Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(notOnPlan ? offerLine : returnsLine)
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(title: notOnPlan ? "See the plans" : "Compare plans") {
+        return WindowLook(
+            top: back,
+            title: notOnPlan ? "Marking is part of Plus and Pro" : "That's this week's markings used",
+            line: notOnPlan ? offerLine : returnsLine,
+            figure: .albus(mood: notOnPlan ? .calm : .cooked),
+            button: AlbusButton(title: notOnPlan ? "See the plans" : "Compare plans", kind: .white, hugs: true) {
                 showingPaywall = true
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Tokens.Spacing.l)
-        .background(Tokens.Palette.cardSurface,
-                    in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
+            })
     }
 
     /// What the next plan up buys, in gradings rather than adjectives.
@@ -1095,7 +919,7 @@ struct GraderScreen: View {
     /// only when the server could not say — never invents a time.
     private var returnsLine: String {
         let upgrade = entitlements.plan.tier == .pro
-            ? "" : " Pro marks five a week."
+            ? "" : "\nPro marks five a week."
         guard let resets = grader.resetsAt, resets > .now else {
             return "They come back as the week rolls on.\(upgrade)"
         }
@@ -1105,96 +929,69 @@ struct GraderScreen: View {
         return "The next one is back \(when).\(upgrade)"
     }
 
-    private func stageTitle(_ title: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-            Text(title)
-                .font(Tokens.Typography.title)
-                .foregroundStyle(Tokens.Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(detail)
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+    /// Rows to choose one of, in one box.
+    private func pickList(@ViewBuilder _ rows: () -> some View) -> some View {
+        VStack(spacing: 2) { rows() }
+            .padding(6)
+            .background(Tokens.Palette.box,
+                        in: RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
     }
 
-    private func assignmentRow(_ assignment: Assignment) -> some View {
-        let rubric = assignment.rubric != nil ? "Rubric on file" : "No rubric saved"
-        return selectableRow(
-            title: assignment.title,
-            // Finished work is listed on purpose; without the word, a student
-            // wonders why a task they completed is still here.
-            detail: assignment.statusValue == .completed ? "Finished · \(rubric)" : rubric,
-            selected: chosenAssignment?.id == assignment.id
-        )
-    }
-
-    private func selectableRow(title: String, detail: String, selected: Bool) -> some View {
-        HStack(spacing: Tokens.Spacing.m) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Tokens.Typography.cardTitle)
-                    .foregroundStyle(Tokens.Palette.ink)
-                    .lineLimit(1)
-                Text(detail).font(Tokens.Typography.caption)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
+    private func pickRow(_ title: String, line: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .style(.boxTitle)
+                        .foregroundStyle(isOn ? Tokens.Palette.violetDeep : Tokens.Palette.ink)
+                    Text(line)
+                        .style(.line)
+                        .foregroundStyle(isOn ? Tokens.Palette.onWash : Tokens.Palette.grey)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                ChoiceMark(isOn: isOn)
             }
-            Spacer()
-            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(selected ? Tokens.Palette.accent : Tokens.Palette.hairline)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(minHeight: 62)
+            .background(isOn ? Tokens.Palette.wash : .clear,
+                        in: RoundedRectangle(cornerRadius: Tokens.Radius.row, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .padding(Tokens.Spacing.l)
-        .background(Tokens.Palette.cardSurface,
-                    in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-        .overlay {
-            RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                .strokeBorder(selected ? Tokens.Palette.accent : Tokens.Palette.hairline,
-                              lineWidth: selected ? 1.5 : 0.5)
-        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
 
-    private func importRow(_ title: String, _ detail: String, _ icon: String,
+    /// Two boxes side by side, as tall as each other.
+    private func pair(@ViewBuilder _ boxes: () -> some View) -> some View {
+        HStack(spacing: 10) { boxes() }
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func importBox(_ title: String, line: String? = nil, icon: Icon,
                            action: @escaping () -> Void) -> some View {
-        Button(action: action) { importRowLabel(title, detail, icon) }
-            .buttonStyle(.plain)
-    }
-
-    private func importRowLabel(_ title: String, _ detail: String, _ icon: String) -> some View {
-        HStack(spacing: Tokens.Spacing.m) {
-            Image(systemName: icon)
-                .foregroundStyle(Tokens.Palette.accent)
-                .frame(width: 32, height: 32)
-                .background(Tokens.Palette.accentWash,
-                            in: RoundedRectangle(cornerRadius: Tokens.Radius.chip))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(Tokens.Typography.cardTitle)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                icon.image(26)
+                    .foregroundStyle(Tokens.Palette.violetDeep)
+                    .padding(.bottom, 11)
+                Balanced { Text(title).style(.slimTitle) }
                     .foregroundStyle(Tokens.Palette.ink)
-                Text(detail).font(Tokens.Typography.caption)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
+                if let line {
+                    Text(line)
+                        .style(.line)
+                        .foregroundStyle(Tokens.Palette.grey)
+                        .padding(.top, 3)
+                }
             }
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Tokens.Palette.inkMuted)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .box()
         }
-        .padding(Tokens.Spacing.l)
-        .background(Tokens.Palette.cardSurface,
-                    in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-        .overlay {
-            RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                .strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5)
-        }
-    }
-
-    private func card(rail: Color, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.m) { content() }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Tokens.Spacing.l)
-            .background(Tokens.Palette.cardSurface,
-                        in: RoundedRectangle(cornerRadius: Tokens.Radius.card))
-            .overlay(alignment: .leading) {
-                Rectangle().fill(rail).frame(width: 4)
-                    .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.card))
-            }
+        .buttonStyle(PressStyle())
     }
 
     // MARK: - Actions

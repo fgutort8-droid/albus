@@ -2,8 +2,8 @@ import SwiftUI
 import AlbusCore
 import SwiftData
 
-/// Owns the two things every screen sits inside: the full-screen gradient and
-/// the floating tab bar.
+/// Owns the two things every screen sits inside: the cream page and the tab
+/// bar.
 ///
 /// Both live here rather than in each screen so the safe-area maths is solved
 /// once. Content scrolls *under* the bar, which means the bottom inset is set
@@ -53,12 +53,12 @@ struct AppShell: View {
             }
         }
 
-        var icon: String {
+        func icon(isOn: Bool) -> Icon {
             switch self {
-            case .home: "house"
-            case .rubrics: "list.bullet.rectangle.portrait"
-            case .tools: "wrench.and.screwdriver"
-            case .settings: "gearshape"
+            case .home: isOn ? .homeOn : .home
+            case .rubrics: isOn ? .rubricsOn : .rubrics
+            case .tools: isOn ? .toolsOn : .tools
+            case .settings: isOn ? .settingsOn : .settings
             }
         }
     }
@@ -76,7 +76,7 @@ struct AppShell: View {
                 }
             }
 
-            VStack(spacing: Tokens.Spacing.s) {
+            VStack(spacing: Tokens.Space.betweenBoxes) {
                 // A marking finished while the student was elsewhere in the
                 // app. The grader screen, when it is open, shows the result
                 // itself. Just above the tab bar, where it covers no back
@@ -88,7 +88,7 @@ struct AppShell: View {
                     } onDismiss: {
                         marking.markSeen()
                     }
-                    .padding(.horizontal, Tokens.Spacing.l)
+                    .padding(.horizontal, Tokens.Space.edge)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 AppTabBar(selection: $tab)
@@ -125,58 +125,42 @@ private struct MarkingReadyBanner: View {
     let onOpen: () -> Void
     let onDismiss: () -> Void
 
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Tokens.Radius.glass, style: .continuous)
-    }
-
     var body: some View {
-        HStack(spacing: Tokens.Spacing.m) {
+        HStack(spacing: 12) {
             AlbusCactus(size: 30, mood: .calm)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text("Your feedback is ready")
-                    .font(Tokens.Typography.label)
-                    .foregroundStyle(Tokens.Palette.ink)
+                    .style(.bodyBold)
+                    .foregroundStyle(.white)
                 if let title {
                     Text(title)
-                        .font(Tokens.Typography.caption)
-                        .foregroundStyle(Tokens.Palette.inkSecondary)
+                        .style(.label)
+                        .foregroundStyle(Tokens.Palette.onInk)
                         .lineLimit(1)
                 }
             }
-            Spacer(minLength: Tokens.Spacing.s)
-            Button("View", action: onOpen)
-                .font(Tokens.Typography.label.weight(.semibold))
-                .foregroundStyle(Tokens.Palette.accent)
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Tokens.Palette.inkMuted)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                AlbusButton(title: "View", kind: .soft, isSmall: true, hugs: true, action: onOpen)
+                IconTap(icon: .cross, size: 19, label: "Dismiss", action: onDismiss)
+                    .foregroundStyle(Tokens.Palette.onInk)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
+            .padding(.trailing, -6)
         }
-        .padding(.horizontal, Tokens.Spacing.m)
-        .padding(.vertical, Tokens.Spacing.s + 2)
-        // Frosted, then whitened: it floats over whatever screen is open, and
-        // a translucent card let that screen's headline show through the text.
-        .background {
-            shape.fill(.regularMaterial)
-            shape.fill(Tokens.Glass.fillProminent)
-        }
-        .overlay { shape.strokeBorder(Tokens.Glass.stroke) }
-        .shadow(color: Tokens.Glass.shadow, radius: Tokens.Glass.shadowRadius,
-                y: Tokens.Glass.shadowY)
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
+        .padding(.vertical, 10)
+        .background(Tokens.Palette.ink,
+                    in: RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
     }
 }
 
-/// Wraps a screen's content with the shared background and the inset the
-/// floating tab bar needs.
+/// Wraps a screen's content with the cream page and the inset the tab bar
+/// needs.
 ///
-/// The gradient has to live *inside* the NavigationStack: a stack paints its
-/// own surface, so a gradient placed behind one is simply covered. Putting the
+/// The page has to live *inside* the NavigationStack: a stack paints its own
+/// surface, so a colour placed behind one is simply covered. Putting the
 /// scaffold here means screens still never think about either concern.
 struct Screen<Content: View>: View {
     @ViewBuilder var content: Content
@@ -184,48 +168,8 @@ struct Screen<Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(BackgroundGradient())
-            .safeAreaPadding(.bottom, Tokens.Spacing.tabBarInset)
-    }
-}
-
-/// The app's aurora background: a warm paper wash with three blurred colour
-/// blobs, matching `PhoneBackground(variant: "aurora")` in the prototype.
-///
-/// Drawn with `.blur` on plain circles rather than as a shipped image so it
-/// scales to any device without an asset, and so a palette change stays a
-/// token edit. `drawingGroup()` flattens the blurs into one offscreen pass —
-/// without it three large blurred layers are recomposited on every scroll
-/// frame, which is visible on older devices.
-struct BackgroundGradient: View {
-    var body: some View {
-        LinearGradient(stops: Tokens.Palette.backgroundStops,
-                       startPoint: .top, endPoint: .bottom)
-            .overlay {
-                GeometryReader { geo in
-                    let w = geo.size.width
-                    ZStack {
-                        blob(Tokens.Palette.auroraViolet, opacity: 0.35, size: w * 0.95)
-                            .offset(x: -w * 0.35, y: -w * 0.30)
-                        blob(Tokens.Palette.auroraAmber, opacity: 0.22, size: w * 0.90)
-                            .offset(x: w * 0.42, y: w * 0.30)
-                        blob(Tokens.Palette.auroraGreen, opacity: 0.18, size: w * 0.85)
-                            .offset(x: -w * 0.30, y: w * 0.95)
-                    }
-                    .blur(radius: 60)
-                    .drawingGroup()
-                }
-            }
-            .ignoresSafeArea()
-            // Purely decorative: it must never be announced or focused.
-            .accessibilityHidden(true)
-    }
-
-    private func blob(_ color: Color, opacity: Double, size: CGFloat) -> some View {
-        Circle()
-            .fill(RadialGradient(colors: [color.opacity(opacity), color.opacity(0)],
-                                 center: .center, startRadius: 0, endRadius: size / 2))
-            .frame(width: size, height: size)
+            .background(Tokens.Palette.page.ignoresSafeArea())
+            .safeAreaPadding(.bottom, Tokens.Space.tabBar)
     }
 }
 
@@ -235,32 +179,31 @@ struct AppTabBar: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(AppShell.Tab.allCases) { tab in
+                let isOn = selection == tab
                 Button {
                     selection = tab
                 } label: {
-                    VStack(spacing: Tokens.Spacing.xs) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 18, weight: .medium))
-                        Text(tab.title)
-                            .font(Tokens.Typography.caption)
+                    VStack(spacing: 4) {
+                        tab.icon(isOn: isOn).image(24)
+                        Text(tab.title).style(isOn ? .tabOn : .tab)
                     }
-                    .foregroundStyle(selection == tab
-                                     ? Tokens.Palette.accent
-                                     : Tokens.Palette.inkSecondary)
+                    .foregroundStyle(isOn ? Tokens.Palette.violetDeep : Tokens.Palette.grey)
+                    .padding(.top, 9)
                     .frame(maxWidth: .infinity)
+                    .frame(height: Tokens.Space.tabBar, alignment: .top)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(selection == tab ? [.isSelected] : [])
+                .accessibilityAddTraits(isOn ? [.isSelected] : [])
             }
         }
-        .padding(.vertical, Tokens.Spacing.m)
-        .padding(.horizontal, Tokens.Spacing.s)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Tokens.Palette.hairline, lineWidth: 0.5))
-        .padding(.horizontal, Tokens.Spacing.xl)
-        .padding(.bottom, Tokens.Spacing.s)
+        .padding(.horizontal, 10)
+        .background {
+            Tokens.Palette.box
+                .overlay(alignment: .top) { Tokens.Palette.line.frame(height: 1) }
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 }
 

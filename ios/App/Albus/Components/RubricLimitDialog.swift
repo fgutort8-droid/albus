@@ -9,19 +9,14 @@ extension View {
     /// sheet and the Grader. Rubrics already saved still open and edit as
     /// before; only a new one asks.
     func rubricLimitDialog(_ limit: Binding<Int?>, planName: String,
-                           seePlans: @escaping () -> Void) -> some View {
-        confirmationDialog(
+                           seePlans: @escaping @MainActor () -> Void) -> some View {
+        question(
             limit.wrappedValue.map {
                 "\(planName) keeps \($0) synced \($0 == 1 ? "rubric" : "rubrics")"
             } ?? "",
+            message: "Delete one, or move up a plan.",
             isPresented: Binding(get: { limit.wrappedValue != nil },
                                  set: { if !$0 { limit.wrappedValue = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("See plans", action: seePlans)
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Delete one, or move up a plan.")
-        }
+            choices: [DialogChoice(title: "See plans", action: seePlans), .cancel()])
     }
 }

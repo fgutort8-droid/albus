@@ -25,29 +25,28 @@ struct FocusModeScreen: View {
     @State private var showingEndEarly = false
     @State private var didRequestNotifications = false
 
-    private var subject: Tokens.SubjectColor {
-        record.subtask?.assignment?.course?.subjectColor ?? .violet
-    }
+    /// How far Albus's bud has opened: a finished session puts him in flower.
+    @State private var bloom = 0.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
-            FocusBackdrop(tint: subject.color)
-
+        GeometryReader { page in
+            let whole = page.size.height + page.safeAreaInsets.top + page.safeAreaInsets.bottom
             VStack(spacing: 0) {
-                header
-                Spacer(minLength: 0)
-                cactus
-                Spacer(minLength: 0)
-                countdown
-                Spacer(minLength: 0)
+                night.frame(height: whole * 0.531 - page.safeAreaInsets.top)
+                Tokens.Palette.violetLedge.frame(height: WindowLayout.ledge)
+                countdown.padding(.top, 20)
+                Spacer(minLength: 12)
                 controls
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, page.safeAreaInsets.bottom == 0 ? 14 : 0)
             }
-            .padding(.horizontal, Tokens.Spacing.xl)
-            .padding(.vertical, Tokens.Spacing.xxl)
         }
-        // Locked dark regardless of the rest of the app.
-        .preferredColorScheme(.dark)
-        .statusBarHidden()
+        .background(Tokens.Palette.night.ignoresSafeArea())
+        .statusBar(isLight: true, isHidden: true)
+        .onChange(of: session.phase, initial: true) { _, phase in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.9)) { bloom = phase == .finished ? 1 : 0 }
+        }
         // A study timer that lets the screen sleep is a study timer nobody
         // watches. Reset on the way out so it does not leak into the app.
         .onAppear {
@@ -76,81 +75,89 @@ struct FocusModeScreen: View {
             if phase == .background { session.noteLeftApp() }
         }
         .interactiveDismissDisabled(session.phase == .running)
-        .confirmationDialog("End this session early?",
-                            isPresented: $showingEndEarly, titleVisibility: .visible) {
-            Button("Done — I finished the step") { end(completed: true) }
-            Button("Stop, still to do") { end(completed: false) }
-            Button("Keep going", role: .cancel) {}
-        } message: {
-            Text("Albus records the \(DurationText.short(minutes: max(1, session.focusedSeconds / 60))) on your timer, rather than the \(DurationText.short(minutes: record.plannedSeconds / 60)) planned.")
-        }
+        .question("End this session early?",
+                  message: "Albus records the \(DurationText.short(minutes: max(1, session.focusedSeconds / 60))) on your timer, rather than the \(DurationText.short(minutes: record.plannedSeconds / 60)) planned.",
+                  isPresented: $showingEndEarly,
+                  choices: [
+                      DialogChoice(title: "Done — I finished the step") { end(completed: true) },
+                      DialogChoice(title: "Stop, still to do", kind: .soft) { end(completed: false) },
+                      .cancel("Keep going")
+                  ])
     }
 
     // MARK: - Pieces
 
-    private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-                if let assignment = record.subtask?.assignment {
-                    Text((assignment.course?.displayName ?? assignment.taskType).uppercased())
-                        .font(Tokens.Typography.overline)
-                        .tracking(Tokens.Tracking.overline)
-                        .foregroundStyle(subject.color)
+    /// The step's name, and Albus with his eyes closed in front of the moon.
+    private var night: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(record.subtask?.title ?? "Study session")
+                        .style(.section)
+                        .foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                    if let assignment = record.subtask?.assignment {
+                        Text(assignment.course?.displayName ?? assignment.typeTitle)
+                            .style(.body)
+                            .foregroundStyle(Tokens.Palette.onNight)
+                    }
                 }
-                Text(record.subtask?.title ?? "Study session")
-                    .font(Tokens.Typography.cardTitle)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                IconTap(icon: .cross, label: "Leave focus mode") { close() }
                     .foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, -10)
             }
-            Spacer(minLength: Tokens.Spacing.l)
-            Button { close() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.5))
-                    .frame(width: 38, height: 38)
-                    .background(.white.opacity(0.08), in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Leave focus mode")
-        }
-    }
+            .padding(.leading, 32)
+            .padding(.trailing, 21)
+            .padding(.top, 14)
 
-    private var cactus: some View {
-        ZStack {
-            // A slow breath, so the screen feels alive without asking for
-            // attention. Stops when the timer does.
-            BreathingHalo(tint: subject.color, isActive: session.phase == .running)
             // The same week the rest of the app is showing. Mood is a fact
             // about the student's workload, not about the length of whichever
-            // block happens to be open — reading it off this session's minutes
-            // meant the cactus changed character between screens.
-            AlbusCactus(
-                size: 150,
-                mood: .init(coordinator.workload),
-                isResting: session.phase == .running
-            )
+            // block happens to be open.
+            ViewThatFits(in: .vertical) {
+                ForEach([208.0, 170, 130, 96], id: \.self) { size in
+                    AlbusCactus(size: size, mood: .init(coordinator.workload),
+                                isResting: session.phase == .running, bloom: bloom)
+                        .padding(.top, 12)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, -8)
         }
-        .frame(height: 240)
+        .background { Moon(isActive: session.phase == .running) }
     }
 
     private var countdown: some View {
-        VStack(spacing: Tokens.Spacing.m) {
+        VStack(spacing: 0) {
+            // The digits change without rolling: rolling them every second took
+            // a quarter of a processor core for as long as the timer ran.
             Text(timeString(session.remainingSeconds))
-                .font(.system(size: 64, weight: .light, design: .rounded))
-                .monospacedDigit()
+                .style(.figure(92))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(.white)
-                .contentTransition(.numericText(countsDown: true))
-                .animation(.default, value: session.remainingSeconds)
 
-            Text(statusLine)
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(.white.opacity(0.55))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            Balanced {
+                Text(statusLine)
+                    .style(.body)
+                    .foregroundStyle(Tokens.Palette.onNight)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
-            ProgressBar(fraction: session.progress, tint: subject.color, height: 5)
-                .frame(maxWidth: 240)
+            Capsule()
+                .fill(Tokens.Palette.nightTrack)
+                .overlay(alignment: .leading) {
+                    GeometryReader { track in
+                        Capsule().fill(Tokens.Palette.nightFill)
+                            .frame(width: track.size.width * min(1, max(0, session.progress)))
+                    }
+                }
+                .frame(width: 280, height: 4)
+                .padding(.top, 18)
         }
+        .padding(.horizontal, 40)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Time remaining")
         .accessibilityValue(timeString(session.remainingSeconds))
@@ -171,37 +178,21 @@ struct FocusModeScreen: View {
         }
     }
 
-    @ViewBuilder private var controls: some View {
-        switch session.phase {
-        case .finished:
-            VStack(spacing: Tokens.Spacing.m) {
-                FocusButton(title: "Done — mark the step complete", isProminent: true,
-                            tint: subject.color) { end(completed: true) }
-                FocusButton(title: "Not finished yet", isProminent: false,
-                            tint: subject.color) { end(completed: false) }
+    private var controls: some View {
+        VStack(spacing: 4) {
+            switch session.phase {
+            case .finished:
+                AlbusButton(title: "Done — mark the step complete") { end(completed: true) }
+                AlbusButton(title: "Not finished yet", kind: .wordNight) { end(completed: false) }
+            case .running:
+                AlbusButton(title: "Pause", kind: .dusk) { session.pause() }
+                AlbusButton(title: "I'm done early", kind: .wordNight) { showingEndEarly = true }
+            case .paused:
+                AlbusButton(title: "Resume") { session.resume() }
+                AlbusButton(title: "End session", kind: .wordNight) { showingEndEarly = true }
+            case .idle:
+                EmptyView()
             }
-        case .running:
-            VStack(spacing: Tokens.Spacing.m) {
-                FocusButton(title: "Pause", isProminent: false, tint: subject.color) {
-                    session.pause()
-                }
-                Button("I'm done early") { showingEndEarly = true }
-                    .font(Tokens.Typography.label)
-                    .foregroundStyle(.white.opacity(0.5))
-                    .buttonStyle(.plain)
-            }
-        case .paused:
-            VStack(spacing: Tokens.Spacing.m) {
-                FocusButton(title: "Resume", isProminent: true, tint: subject.color) {
-                    session.resume()
-                }
-                Button("End session") { showingEndEarly = true }
-                    .font(Tokens.Typography.label)
-                    .foregroundStyle(.white.opacity(0.5))
-                    .buttonStyle(.plain)
-            }
-        case .idle:
-            EmptyView()
         }
     }
 
@@ -226,90 +217,91 @@ struct FocusModeScreen: View {
     }
 }
 
-// MARK: - Focus-only chrome
-
-/// The dark ground. Near-black rather than pure black so the cactus's own
-/// shadow tones still read.
-private struct FocusBackdrop: View {
-    let tint: Color
-
-    var body: some View {
-        ZStack {
-            Tokens.Palette.focusBackdrop
-            RadialGradient(
-                colors: [tint.opacity(0.22), .clear],
-                center: .center, startRadius: 0, endRadius: 320
-            )
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-}
-
-/// A slow pulse behind the cactus, while the timer runs.
+/// The moon behind Albus. It breathes slowly while the timer runs, so the
+/// screen feels alive without asking for attention.
 ///
-/// Paused, it settles and holds still at half strength. It used to keep
-/// breathing: the repeat started once, on appear, and nothing ended it, so
-/// the glow went on over "Paused. Time is not counting." And it never breathes
-/// for a student who asked the system for less motion.
-private struct BreathingHalo: View {
-    let tint: Color
+/// Paused, it settles and holds still. And it never breathes for a student who
+/// asked the system for less motion.
+///
+/// The system draws the breath, not the app. This page stays open for an hour,
+/// and as a SwiftUI animation it kept 6% of a processor core at work for all of
+/// it, against less than 1% now (measured in the simulator).
+private struct Moon: View {
     let isActive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var expanded = false
 
     var body: some View {
-        Circle()
-            .fill(RadialGradient(colors: [tint.opacity(0.30), .clear],
-                                 center: .center, startRadius: 0, endRadius: 130))
-            .frame(width: 260, height: 260)
-            .scaleEffect(expanded ? 1.08 : 0.94)
-            .opacity(isActive ? 1 : 0.5)
-            .animation(Tokens.Motion.quick, value: isActive)
-            .onAppear(perform: breathe)
-            .onChange(of: isActive) { _, _ in breathe() }
-            .onChange(of: reduceMotion) { _, _ in breathe() }
+        MoonShape(breathes: isActive && !reduceMotion, settlesAtOnce: reduceMotion)
+            // Room for the part above the words where the window is lower than
+            // the moon. Below, the ledge cuts it in half.
+            .padding(.top, -400)
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
-    }
-
-    private func breathe() {
-        if isActive && !reduceMotion {
-            withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) {
-                expanded = true
-            }
-        } else {
-            // A new animation on the same value takes over from the repeating
-            // one, which is what ends it.
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.6)) { expanded = false }
-        }
     }
 }
 
-private struct FocusButton: View {
-    let title: String
-    let isProminent: Bool
-    let tint: Color
-    let action: () -> Void
+private struct MoonShape: UIViewRepresentable {
+    let breathes: Bool
+    let settlesAtOnce: Bool
 
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(Tokens.Typography.label)
-                .fontWeight(.semibold)
-                .foregroundStyle(isProminent ? .white : .white.opacity(0.75))
-                .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background {
-                    let shape = RoundedRectangle(cornerRadius: Tokens.Radius.control,
-                                                 style: .continuous)
-                    if isProminent {
-                        shape.fill(tint)
-                    } else {
-                        shape.fill(.white.opacity(0.10))
-                    }
-                }
-                .contentShape(Rectangle())
+    func makeUIView(context: Context) -> MoonView { MoonView() }
+    func updateUIView(_ view: MoonView, context: Context) {
+        view.set(breathes: breathes, settlesAtOnce: settlesAtOnce)
+    }
+}
+
+final class MoonView: UIView {
+    private static let size: CGFloat = 360
+    private static let breath = "breath"
+    private let moon = CALayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        moon.bounds = CGRect(x: 0, y: 0, width: Self.size, height: Self.size)
+        moon.cornerRadius = Self.size / 2
+        moon.backgroundColor = UIColor(Tokens.Palette.nightLight).cgColor
+        layer.addSublayer(moon)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Not from a storyboard") }
+
+    var isBreathing: Bool { moon.animation(forKey: Self.breath) != nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        moon.position = CGPoint(x: bounds.midX, y: bounds.maxY)
+        CATransaction.commit()
+    }
+
+    func set(breathes: Bool, settlesAtOnce: Bool) {
+        guard breathes != isBreathing else { return }
+        if breathes {
+            let breath = CABasicAnimation(keyPath: "transform.scale")
+            breath.fromValue = 1
+            breath.toValue = 1.05
+            breath.duration = 4
+            breath.autoreverses = true
+            breath.repeatCount = .infinity
+            breath.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            // It moves two points a second: more frames would only cost battery.
+            breath.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 30)
+            // Still breathing after a visit to another app.
+            breath.isRemovedOnCompletion = false
+            moon.add(breath, forKey: Self.breath)
+        } else {
+            let now = moon.presentation()?.value(forKeyPath: "transform.scale")
+            moon.removeAnimation(forKey: Self.breath)
+            guard !settlesAtOnce, let now else { return }
+            let settle = CABasicAnimation(keyPath: "transform.scale")
+            settle.fromValue = now
+            settle.toValue = 1
+            settle.duration = 0.6
+            settle.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            moon.add(settle, forKey: "settle")
         }
-        .buttonStyle(.plain)
     }
 }

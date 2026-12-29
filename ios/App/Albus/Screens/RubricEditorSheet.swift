@@ -92,15 +92,20 @@ struct RubricDraft: Identifiable, Equatable {
             && criteriaMarksAreValid
     }
 
-    /// The line under the total: what it is for, or what is wrong with it.
-    var totalHint: String {
+    /// What is wrong with the total, or missing: nil while there is nothing to
+    /// say. A total that is all a rubric still needs says what it is for,
+    /// because that is why it cannot be saved yet.
+    var totalHint: String? {
         if !marksText.trimmed.isEmpty, totalMarks == nil {
             return "A whole number from 1 to 1000."
         }
         if criteriaMarks > 0, let totalMarks, totalMarks != criteriaMarks {
             return "Your criteria add up to \(criteriaMarks), so marks come back out of \(criteriaMarks)."
         }
-        return "What the whole rubric is out of. Marks come back on this scale."
+        if totalMarks == nil, !trimmedName.isEmpty, trimmedBody != nil || !usableItems.isEmpty {
+            return "What the whole rubric is out of. Marks come back on this scale."
+        }
+        return nil
     }
 
     /// Keeps the total in step with the criteria while it still matches them,
@@ -121,177 +126,191 @@ extension String {
 /// text on the sheet, some want it split into criteria they can see marks
 /// against. Neither is required to use the other.
 ///
-/// Built around a `List` rather than `AlbusSheetScaffold`'s plain `ScrollView`:
-/// the criteria section needs `.onDelete` / `.onMove`, which only a `List`
-/// gives you, so the header is used on its own here and every row is stripped
-/// with `.sheetRow()` instead.
+/// Built around a `List` rather than `AlbusSheet`'s plain `ScrollView`: the
+/// criteria need `.onDelete` / `.onMove`, which only a `List` gives you.
 struct RubricEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State var draft: RubricDraft
     let onSave: (RubricDraft) -> Void
 
-    // Owned explicitly rather than relying on a NavigationStack toolbar's
-    // implicit environment — this sheet has no NavigationStack, so EditButton
-    // needs somewhere real to write to.
     @State private var editMode: EditMode = .inactive
 
     private var bodyRemaining: Int { Rubric.maxBodyCharacters - draft.body.serverLength }
 
+    private var isEditing: Bool { editMode.isEditing }
+
     var body: some View {
         VStack(spacing: 0) {
-            Capsule()
-                .fill(Tokens.Palette.hairline)
-                .frame(width: 40, height: 4)
-                .padding(.top, Tokens.Spacing.s)
-
-            SheetHeader(eyebrow: draft.isExisting ? "Edit rubric" : "New rubric",
-                       title: "What's it marked against?",
-                       onCancel: { dismiss() })
+            SheetTop(title: "What's it marked against?", close: .cross { dismiss() })
 
             List {
-                Section {
-                    SheetField(label: "Name") {
-                        TextField("e.g. Mr Hall's essay rubric", text: $draft.name)
-                    }
-                    .sheetRow()
+                Field("Name") {
+                    FieldInput(label: "Name", prompt: "e.g. Mr Hall's essay rubric", text: $draft.name)
                 }
+                .fieldRow()
+                .padding(.top, 7)
 
-                Section {
-                    SheetField(label: "Paste the rubric") {
-                        TextEditor(text: $draft.body)
-                            .scrollContentBackground(.hidden)
-                            .frame(minHeight: 140)
-                            .font(Tokens.Typography.body)
-                            // The server caps the column at the same number.
-                            // Enforcing it here means a rubric that saves
-                            // locally is one the server will also accept,
-                            // rather than one that syncs and silently
-                            // truncates.
-                            .onChange(of: draft.body) {
-                                if draft.body.serverLength > Rubric.maxBodyCharacters {
-                                    draft.body = draft.body.cappedForServer(Rubric.maxBodyCharacters)
-                                }
+                Field("Paste the rubric",
+                      problem: bodyRemaining < 500 ? "\(max(0, bodyRemaining)) characters left." : nil) {
+                    FieldEditor(prompt: "", text: $draft.body, minHeight: draft.items.isEmpty ? 96 : 48,
+                                mostHeight: 240)
+                        .accessibilityLabel("Paste the rubric")
+                        // The server caps the column at the same number.
+                        // Enforcing it here means a rubric that saves locally
+                        // is one the server will also accept, rather than one
+                        // that syncs and silently truncates.
+                        .onChange(of: draft.body) {
+                            if draft.body.serverLength > Rubric.maxBodyCharacters {
+                                draft.body = draft.body.cappedForServer(Rubric.maxBodyCharacters)
                             }
-                    }
-                    .sheetRow()
-
-                    Text(bodyRemaining < 500
-                         ? "\(max(0, bodyRemaining)) characters left."
-                         : "Paste the marking criteria straight off the assignment sheet. The criteria below are optional.")
-                        .font(Tokens.Typography.micro)
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                        .sheetRow()
-                }
-
-                // Asked here, once, rather than before every marking.
-                Section {
-                    SheetField(label: "Total marks") {
-                        TextField("e.g. 32", text: $draft.marksText)
-                            .keyboardType(.numberPad)
-                            .accessibilityLabel("Total marks")
-                    }
-                    .sheetRow()
-
-                    Text(draft.totalHint)
-                        .font(Tokens.Typography.micro)
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                        .sheetRow()
-                }
-
-                Section {
-                    HStack {
-                        Text("Criteria (optional)")
-                            .font(Tokens.Typography.micro)
-                            .tracking(Tokens.Tracking.overline)
-                            .foregroundStyle(Tokens.Palette.inkMuted)
-                            .textCase(.uppercase)
-                        Spacer()
-                        if !draft.items.isEmpty { EditButton() }
-                    }
-                    .sheetRow()
-
-                    ForEach($draft.items) { $row in
-                        CriterionRow(row: $row)
-                            .sheetRow()
-                    }
-                    .onDelete { draft.items.remove(atOffsets: $0) }
-                    .onMove { draft.items.move(fromOffsets: $0, toOffset: $1) }
-
-                    if draft.items.count < Rubric.maxItems {
-                        Button {
-                            draft.items.append(.init())
-                        } label: {
-                            Label("Add criterion", systemImage: "plus.circle")
-                                .font(Tokens.Typography.body)
-                                .foregroundStyle(Tokens.Palette.accent)
                         }
-                        .sheetRow()
-                    }
+                }
+                .fieldRow()
 
-                    Text(!draft.criteriaMarksAreValid
-                         ? "Each criterion's marks are a whole number from 0 to 1000."
-                         : draft.items.isEmpty
-                         ? "Add these if you want marks broken down per criterion when Albus grades your work."
-                         : "Albus uses these criteria to help shape your plan.")
-                        .font(Tokens.Typography.micro)
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                        .sheetRow()
+                // Asked here, once, rather than before every marking. A mark
+                // that cannot be used is said beside it, not here as well. A
+                // total still to come is no mistake: amber, never announced.
+                let isMissing = draft.marksText.trimmed.isEmpty
+                let isProblem = draft.criteriaMarksAreValid && !isMissing
+                Field("Total marks",
+                      hint: isProblem ? nil : draft.totalHint,
+                      problem: isProblem ? draft.totalHint : nil,
+                      isAmber: draft.criteriaMarksAreValid && draft.totalHint != nil) {
+                    FieldInput(label: "Total marks", prompt: "e.g. 32", text: $draft.marksText)
+                        .keyboardType(.numberPad)
+                }
+                .fieldRow()
+
+                SectionTitle("Criteria (optional)") {
+                    if !draft.items.isEmpty {
+                        TextLink(isEditing ? "Done" : "Edit") {
+                            withAnimation { editMode = isEditing ? .inactive : .active }
+                        }
+                        .padding(.trailing, 11)
+                    }
+                }
+                .padding(.bottom, 7)
+                .fieldRow()
+
+                ForEach($draft.items) { $row in
+                    CriterionRow(row: $row, isEditing: isEditing)
+                        .boxedRow(isFirst: row.id == draft.items.first?.id,
+                                  isLast: !canAddCriterion && row.id == draft.items.last?.id)
+                }
+                .onDelete { draft.items.remove(atOffsets: $0) }
+                .onMove { draft.items.move(fromOffsets: $0, toOffset: $1) }
+
+                if canAddCriterion {
+                    Button { draft.items.append(.init()) } label: {
+                        HStack(spacing: 14) {
+                            Icon.plus.image(20).frame(width: 22)
+                            Text("Add criterion").style(.lineStrong)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(Tokens.Palette.violetDeep)
+                        .frame(minHeight: 46)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                    .boxedRow(isFirst: draft.items.isEmpty, isLast: true)
                 }
             }
             .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 1)
+            .contentMargins(.bottom, 24, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .environment(\.editMode, $editMode)
             .onChange(of: draft.criteriaMarks) { old, new in
                 draft.criteriaMarksChanged(from: old, to: new)
             }
-
-            PrimaryButton(title: draft.isExisting ? "Save" : "Add rubric",
-                         isEnabled: draft.isSavable) {
+        }
+        .footBar {
+            AlbusButton(title: draft.isExisting ? "Save" : "Add rubric", isEnabled: draft.isSavable) {
                 onSave(draft)
                 dismiss()
             }
-            .padding(.horizontal, Tokens.Spacing.xl)
-            .padding(.top, Tokens.Spacing.s)
-            .padding(.bottom, Tokens.Spacing.l)
         }
-        .background(Tokens.Palette.backgroundStops[0].color)
-        .presentationDragIndicator(.hidden)
-        .presentationCornerRadius(Tokens.Radius.sheet)
-        .presentationDetents([.medium, .large])
+        .sheetPaper()
     }
+
+    private var canAddCriterion: Bool { draft.items.count < Rubric.maxItems }
 
     private struct CriterionRow: View {
         @Binding var row: RubricDraft.Row
+        let isEditing: Bool
+
+        private var hasBadMarks: Bool { row.isUsable && !row.hasValidMarks }
+        private var second: Color { hasBadMarks ? Tokens.Palette.onAmber : Tokens.Palette.grey }
 
         var body: some View {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-                HStack(spacing: Tokens.Spacing.s) {
-                    TextField("A", text: $row.code)
-                        .frame(width: 44)
-                        .multilineTextAlignment(.center)
-                        .textInputAutocapitalization(.characters)
-                    Divider().frame(height: 20)
-                    TextField("What it marks", text: $row.name)
-                    TextField("Marks", text: $row.marksText)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 14) {
+                    if !isEditing {
+                        input("Letter", prompt: "A", text: $row.code, style: .body, color: second)
+                            .frame(width: 22)
+                            .textInputAutocapitalization(.characters)
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        input("What it marks", prompt: "What it marks", text: $row.name,
+                              style: .bodyStrong, color: Tokens.Palette.ink)
+                        input("How it's marked", prompt: "How it's marked (optional)", text: $row.guidance,
+                              style: .line, color: second, axis: .vertical)
+                            .lineLimit(1...3)
+                    }
+                    input("Marks", prompt: "Marks", text: $row.marksText, style: .value, color: Tokens.Palette.ink)
                         .keyboardType(.numberPad)
-                        .frame(width: 56)
                         .multilineTextAlignment(.trailing)
+                        .frame(width: 56)
                 }
-                TextField("How it's marked (optional)", text: $row.guidance,
-                          axis: .vertical)
-                    .font(Tokens.Typography.caption)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-                    .lineLimit(1...3)
+                .frame(minHeight: 58)
+                if hasBadMarks {
+                    Text("Each criterion's marks are a whole number from 0 to 1000.")
+                        .style(.label)
+                        .foregroundStyle(Tokens.Palette.onAmber)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, isEditing ? 0 : 36)
+                        .padding(.bottom, 12)
+                }
             }
-            .padding(Tokens.Spacing.m)
-            .background(Tokens.Palette.cardSurface,
-                        in: RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous)
-                    .strokeBorder(Tokens.Palette.hairline, lineWidth: 1)
-            }
+            .padding(.horizontal, 10)
+            .background(hasBadMarks ? Tokens.Palette.amberBox : .clear,
+                        in: RoundedRectangle(cornerRadius: Tokens.Radius.day, style: .continuous))
+            .padding(.horizontal, -10)
         }
+
+        private func input(_ label: String, prompt: String, text: Binding<String>,
+                           style: Tokens.TextStyle, color: Color, axis: Axis = .horizontal) -> some View {
+            TextField(text: text, prompt: Text(prompt).foregroundStyle(Tokens.Palette.placeholder), axis: axis) {
+                Text(label)
+            }
+            .font(style.font)
+            .foregroundStyle(color)
+            .tint(Tokens.Palette.violet)
+        }
+    }
+}
+
+private extension View {
+    /// A white box on its own in the list.
+    func fieldRow() -> some View {
+        listRowInsets(EdgeInsets(top: 7, leading: Tokens.Space.edge, bottom: 7, trailing: Tokens.Space.edge))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    /// One row of a box that several rows make together.
+    func boxedRow(isFirst: Bool, isLast: Bool) -> some View {
+        let side = Tokens.Space.edge + Tokens.Space.inside
+        let top = isFirst ? Tokens.Radius.box : 0, bottom = isLast ? Tokens.Radius.box : 0
+        return listRowInsets(EdgeInsets(top: isFirst ? 8 : 0, leading: side, bottom: isLast ? 8 : 0, trailing: side))
+            .listRowBackground(
+                UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom,
+                                       bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
+                    .fill(Tokens.Palette.box)
+                    .padding(.horizontal, Tokens.Space.edge)
+            )
+            .listRowSeparator(.hidden)
     }
 }

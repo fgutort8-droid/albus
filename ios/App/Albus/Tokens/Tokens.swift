@@ -1,87 +1,104 @@
 import SwiftUI
+import UIKit
 
 /// Every colour, size and curve in the app, defined once.
 ///
-/// Values are read from the August prototype sources in
-/// `Albus AI/1 Prototype/*.jsx`, which supersede the June exports the first
-/// version of this file was sampled from. A hardcoded hex in a card is how a
-/// palette change becomes a nine-file edit, so views must never name a colour.
+/// The look is "Windowsill, with boxes" (December 2026): a bright window at the
+/// top of each page with a ledge under it, and everything a student can use in
+/// white boxes below. The rules and the reasons are in the redesign folder's
+/// `design-system.md`. A hardcoded hex in a card is how a palette change
+/// becomes a nine-file edit, so views must never name a colour.
 public enum Tokens {
 
     // MARK: - Colour
 
     public enum Palette {
-        /// The single accent. The sources contain four purples: `#7C3AED`
-        /// (Today, and the design tweaks panel's stated default), `#6D28D9`
-        /// (Tasks and Task detail), `#743EE4` and `#652DD1` (June exports).
-        /// The tweaks default wins because it is the one value the designer
-        /// declared rather than a value sampled off a render; the darker
-        /// `#6D28D9` becomes the pressed state rather than a second accent.
-        public static let accent = Color(hex: 0x7C3AED)
-        public static let accentPressed = Color(hex: 0x6D28D9)
-        /// Tint behind accent-coloured chips and count pills.
-        public static let accentWash = Color(hex: 0xEDE9FE)
+        /// The window, the main button and the chosen day.
+        public static let violet = Color(hex: 0x7C3AED)
+        /// Violet words and icons on white or cream. One step darker than the
+        /// window, so small text keeps its contrast.
+        public static let violetDeep = Color(hex: 0x6D28D9)
+        /// The ledge under the window.
+        public static let violetLedge = Color(hex: 0x5B21B6)
+        /// The half-round light behind Albus.
+        public static let violetLight = Color(hex: 0x8F55F0)
+        /// Second buttons, and the chosen part of a row of choices.
+        public static let wash = Color(hex: 0xEFEAFE)
+        /// The second line on a wash box.
+        public static let onWash = Color(hex: 0x575066)
+        /// The second line in the violet window.
+        public static let onViolet = Color(hex: 0xEDE9FE)
 
         public static let ink = Color(hex: 0x1B1726)
-        /// Body copy and secondary meta. Warm, matching the paper background.
-        public static let inkSecondary = Color(hex: 0x6E6757)
-        /// Labels, timestamps, anything deliberately quiet.
-        public static let inkMuted = Color(hex: 0x8C8579)
-        /// The small separator dot between meta items.
-        public static let separator = Color(hex: 0xC9C2B2)
-        public static let hairline = Color(hex: 0xE5E1DC)
+        /// The second line, and labels.
+        public static let grey = Color(hex: 0x655E50)
+        /// Example text in an empty field. 5.5 to 1 on white, 4.7 on amber.
+        public static let placeholder = Color(hex: 0x70685A)
+        /// Small arrows and empty rings: shapes, never words.
+        public static let mark = Color(hex: 0x8E8678)
 
-        /// Opaque white — the surface of stripe cards, which sit on the
-        /// gradient and are meant to read as paper, not glass.
-        public static let cardSurface = Color.white
+        public static let page = Color(hex: 0xF7F2EA)
+        public static let box = Color.white
+        /// Hairlines, slider tracks and loading shapes.
+        public static let line = Color(hex: 0xECE5D9)
+        /// A button that cannot be pressed yet, still readable at 4.6 to 1.
+        public static let off = Color(hex: 0xE9E2D6)
+        public static let onOff = Color(hex: 0x6B6356)
+        /// The dots under planned days.
+        public static let dot = Color(hex: 0xA78BFA)
 
-        /// Danger. Overdue deadlines and destructive confirmations only.
-        public static let danger = Color(hex: 0xEF4444)
+        /// Something needs the student.
+        public static let amber = Color(hex: 0xFAD58C)
+        public static let amberLedge = Color(hex: 0xDE9F35)
+        public static let amberBox = Color(hex: 0xFDEBC6)
+        public static let onAmber = Color(hex: 0x5B4C2C)
 
-        /// The app background is a single full-screen gradient behind all four
-        /// tabs, not a per-screen colour. Built once in the shell.
-        ///
-        /// The prototype paints this as an aurora: a warm paper base with three
-        /// blurred colour blobs. `BackgroundGradient` reproduces it; these
-        /// stops are the base wash underneath.
-        public static let backgroundStops: [Gradient.Stop] = [
-            .init(color: Color(hex: 0xF3EDE6), location: 0.00),
-            .init(color: Color(hex: 0xF7F2EA), location: 0.45),
-            .init(color: Color(hex: 0xF4F0E6), location: 1.00)
-        ]
+        /// Deleting, and nothing else.
+        public static let red = Color(hex: 0xB83232)
+        public static let redBox = Color(hex: 0xFBE3E1)
+        public static let redFill = Color(hex: 0xC93B3B)
 
-        /// Focus Mode's ground. Near-black rather than pure black, so the
-        /// cactus's own shadow tones still read against it. The one dark
-        /// surface in the app, and the only place this is used.
-        public static let focusBackdrop = Color(hex: 0x0E0B16)
+        /// Done.
+        public static let green = Color(hex: 0x2B7A47)
+        /// Good news in a box.
+        public static let greenBox = Color(hex: 0xDDF1E6)
+        public static let leaf = Color(hex: 0x3FA864)
+        /// A leaf whose step is still to do.
+        public static let leafFaint = Color(hex: 0xE3DACB)
 
-        /// The aurora blobs. Positioned by the view that draws them.
-        public static let auroraViolet = Color(hex: 0x7C3AED)
-        public static let auroraAmber  = Color(hex: 0xF4B340)
-        public static let auroraGreen  = Color(hex: 0x4FBF9F)
-    }
+        /// A pot whose task has no subject, and its rim.
+        public static let pot = Color(hex: 0xCFC6B6)
+        public static let potRim = Color(hex: 0xBDB3A1)
+        /// Behind Albus in a notification's picture.
+        public static let picture = Color(hex: 0xE8DFFD)
 
-    /// Glass is the app's signature surface: translucent white over the
-    /// gradient, blurred, with a hairline edge and a long soft shadow.
-    /// Defined here so the recipe cannot drift between cards.
-    public enum Glass {
-        public static let fill = Color.white.opacity(0.78)
-        /// Raised variant — the card that is happening now.
-        public static let fillProminent = Color.white.opacity(0.92)
-        public static let stroke = Color(hex: 0x1B1726).opacity(0.07)
-        public static let shadow = Color(hex: 0x1B1726).opacity(0.16)
-        public static let shadowRadius: CGFloat = 18
-        public static let shadowY: CGFloat = 10
+        /// Focus Mode, the plans page and the moment a plan is switched on.
+        public static let night = Color(hex: 0x2A1657)
+        /// One word picked out of a title on night.
+        public static let nightAccent = Color(hex: 0xC4B5FD)
+        public static let nightLight = Color(hex: 0x3B2273)
+        public static let nightButton = Color(hex: 0x44297F)
+        public static let nightTrack = Color(hex: 0x4A3185)
+        public static let nightFill = Color(hex: 0xB79CF8)
+        public static let onNight = Color(hex: 0xD9CFF2)
+
+        /// Behind a sheet, a question or a menu.
+        public static let dim = Color(hex: 0x1B1726).opacity(0.42)
+        public static let dimLight = Color(hex: 0x1B1726).opacity(0.16)
+        /// The second line on the dark message bar.
+        public static let onInk = Color(hex: 0xD9D3E6)
     }
 
     /// Subject colour is a property of the course, never of the card that shows
     /// it. HIST is red on every screen; a view maps the enum and never picks.
     ///
-    /// The four the prototype names (HIST/STAT/ENGL/CHEM) use its exact values.
-    /// Blue and pink extend the set for students with more than four courses.
+    /// Each colour comes as a set: the pot its plants stand in, and the window
+    /// of its own tasks. Blue and pink extend the set for students with more
+    /// than four courses.
     public enum SubjectColor: String, CaseIterable, Sendable, Codable {
         case violet, red, amber, green, blue, pink
 
+        /// The pot.
         public var color: Color {
             switch self {
             case .violet: Color(hex: 0x7C3AED)
@@ -92,131 +109,199 @@ public enum Tokens {
             case .pink:   Color(hex: 0xD98CB3)
             }
         }
-    }
 
-    /// Paired background/foreground tints for badges and monograms.
-    ///
-    /// A closed set rather than free colours: anything wearing a tint needs one
-    /// that is legible against it, and pairing them here is what guarantees the
-    /// contrast was decided once instead of guessed per call site.
-    public enum Tint: String, CaseIterable, Sendable {
-        case neutral, blue, violet, green, amber, teal, red, orange, slate
-
-        public var background: Color {
+        /// The pot's rim, one step darker.
+        public var rim: Color {
             switch self {
-            case .neutral: Color(hex: 0xF1F2F4)
-            case .blue:    Color(hex: 0xDBEAFE)
-            case .violet:  Color(hex: 0xEDE9FE)
-            case .green:   Color(hex: 0xDCFCE7)
-            case .amber:   Color(hex: 0xFEF3C7)
-            case .teal:    Color(hex: 0xCCFBF1)
-            case .red:     Color(hex: 0xFEE2E2)
-            case .orange:  Color(hex: 0xFFEDD5)
-            case .slate:   Color(hex: 0xE2E8F0)
+            case .violet: Color(hex: 0x6D28D9)
+            case .red:    Color(hex: 0xD04B4B)
+            case .amber:  Color(hex: 0xE0A032)
+            case .green:  Color(hex: 0x3FAA8B)
+            case .blue:   Color(hex: 0x4A7BE0)
+            case .pink:   Color(hex: 0xC7749F)
             }
         }
 
-        public var foreground: Color {
+        public var window: Color {
             switch self {
-            case .neutral: Color(hex: 0x6B7280)
-            case .blue:    Color(hex: 0x2563EB)
-            case .violet:  Color(hex: 0x6D28D9)
-            case .green:   Color(hex: 0x16A34A)
-            case .amber:   Color(hex: 0xD97706)
-            case .teal:    Color(hex: 0x0D9488)
-            case .red:     Color(hex: 0xDC2626)
-            case .orange:  Color(hex: 0xEA580C)
-            case .slate:   Color(hex: 0x475569)
+            case .violet: Color(hex: 0xDDD0FC)
+            case .red:    Color(hex: 0xF9D2CF)
+            case .amber:  Color(hex: 0xFCE7BC)
+            case .green:  Color(hex: 0xC9EBDF)
+            case .blue:   Color(hex: 0xD5E3FD)
+            case .pink:   Color(hex: 0xF7DCE9)
+            }
+        }
+
+        public var ledge: Color {
+            switch self {
+            case .violet: Color(hex: 0x6D28D9)
+            case .red:    Color(hex: 0xC94545)
+            case .amber:  Color(hex: 0xDB9A28)
+            case .green:  Color(hex: 0x3AA486)
+            case .blue:   Color(hex: 0x4A7BE0)
+            case .pink:   Color(hex: 0xC0699A)
+            }
+        }
+
+        public var light: Color {
+            switch self {
+            case .violet: Color(hex: 0xEDE6FE)
+            case .red:    Color(hex: 0xFBE3E1)
+            case .amber:  Color(hex: 0xFEF3DC)
+            case .green:  Color(hex: 0xE2F5EE)
+            case .blue:   Color(hex: 0xE6EEFE)
+            case .pink:   Color(hex: 0xFBEAF2)
             }
         }
     }
 
     // MARK: - Type
 
-    /// The prototype sets display type in Josefin Sans. That font is not
-    /// bundled, so display styles resolve to the system face at the same
-    /// weights. Bundling it later is a change to `display(_:_:)` alone — no
-    /// call site names a font family.
-    public enum Typography {
-        static func display(_ size: CGFloat, _ weight: Font.Weight) -> Font {
-            .system(size: size, weight: weight, design: .default)
+    /// Two typefaces: Gabarito for titles, Figtree for everything else. Both
+    /// are bundled (`Resources/Fonts`), and the sizes are fixed, as the app's
+    /// always have been. Sentence case everywhere; no small capitals.
+    ///
+    /// A style is a size with its line height, because the two were chosen
+    /// together: use `Text(…).style(.body)` rather than `.font(…)`, which would
+    /// leave the lines as tight as the font file has them.
+    public struct TextStyle: Sendable {
+        let face: String
+        let size: CGFloat
+        /// As a multiple of the size. Both faces set 1.2 on their own.
+        let lineHeight: CGFloat
+        var tracking: CGFloat = 0
+        var tabularDigits = false
+
+        var font: Font {
+            let font = Font.custom(face, fixedSize: size)
+            return tabularDigits ? font.monospacedDigit() : font
+        }
+        /// For measuring a line before it is drawn.
+        var uiFont: UIFont { UIFont(name: face, size: size) ?? .systemFont(ofSize: size) }
+        /// Added between lines, and shared out above and below, so one line is
+        /// exactly as tall as a line of a paragraph.
+        var extraLeading: CGFloat { max(0, size * (lineHeight - 1.2)) }
+
+        /// The width of `text` on one line.
+        func width(of text: String) -> CGFloat {
+            (text as NSString).size(withAttributes: [.font: uiFont, .kern: tracking]).width.rounded(.up)
         }
 
-        public static let displayLarge = display(30, .semibold)
-        public static let title        = display(22, .bold)
-        /// The date numeral in a calendar cell. Named rather than exposing
-        /// `display(_:_:)`, which would let any view invent a size.
-        public static let dayNumber    = display(19, .semibold)
-        public static let heading      = display(18, .semibold)
-        public static let cardTitle    = display(16.5, .semibold)
-        public static let body         = Font.system(size: 15, weight: .regular)
-        public static let label        = Font.system(size: 13, weight: .medium)
-        /// Secondary detail under a title. The design's workhorse size.
-        public static let caption      = Font.system(size: 12.5, weight: .regular)
-        /// The quietest text in the app — "Assignment", "4 blocks · moderate".
-        public static let micro        = Font.system(size: 10.5, weight: .medium)
-        /// Uppercase course codes and section headers.
-        public static let overline     = display(10, .semibold)
-        /// Times, counts and percentages, so digits do not jitter as they change.
-        public static let mono         = Font.system(size: 12, weight: .medium, design: .monospaced)
-    }
+        private static func title(_ size: CGFloat) -> TextStyle {
+            TextStyle(face: "Gabarito-SemiBold", size: size, lineHeight: 1.2, tracking: size * -0.008)
+        }
+        private static func text(_ size: CGFloat, _ weight: Weight, _ lineHeight: CGFloat = 1.4) -> TextStyle {
+            TextStyle(face: weight.rawValue, size: size, lineHeight: lineHeight)
+        }
+        private enum Weight: String {
+            case medium = "Figtree-Medium", semibold = "Figtree-SemiBold", bold = "Figtree-Bold"
+        }
 
-    /// Uppercase labels in the design are widely tracked. Kerning is in points,
-    /// which is what `.tracking` takes.
-    /// Tracking in points, which is what `.tracking` takes. The design
-    /// expresses these in em, so each is (em x size) at the size it is used.
-    public enum Tracking {
-        /// .14em at 10pt — course codes, HAPPENING NOW, day-of-week labels.
-        public static let overline: CGFloat = 1.4
-        /// .1em at 13pt — section headers.
-        public static let sectionHeader: CGFloat = 1.3
-        /// .18em at 11pt — the date above the greeting, the widest in the app.
-        public static let dateline: CGFloat = 2.0
-        /// Display type is set slightly tight; without this the big headings
-        /// read wider and softer than the exports.
-        public static let display: CGFloat = -0.3
+        // Titles
+        /// The few words on a page that is mostly Albus: signing in, a plan
+        /// that is ready, a plan switched on.
+        static func big(_ size: CGFloat) -> TextStyle {
+            TextStyle(face: "Gabarito-SemiBold", size: size, lineHeight: 1.2, tracking: size * -0.012)
+        }
+        static let bigLine = text(17, .medium)
+        /// The page's title in its window.
+        static let windowTitle = title(30)
+        /// The same for a title longer than about 23 letters.
+        static let windowTitleLong = title(26)
+        static let sheetTitle = title(25)
+        static let section = title(21)
+        static let boxTitle = title(19)
+        static let slimTitle = title(18)
+        /// The greeting in the window's top row.
+        static let greeting = TextStyle(face: "Gabarito-Medium", size: 18, lineHeight: 1.2)
+        /// A day in the week or month.
+        static let day = title(19)
+        static let monthDay = title(18)
+        /// A step's number.
+        static let number = title(17)
+        /// The one big number on a page: a mark, the timer.
+        static func figure(_ size: CGFloat) -> TextStyle {
+            TextStyle(face: "Gabarito-SemiBold", size: size, lineHeight: 1.2, tracking: size * -0.02,
+                      tabularDigits: true)
+        }
+
+        // Words
+        static let button = text(17, .bold, 1.2)
+        static let buttonSmall = text(16, .bold, 1.2)
+        /// What a field holds.
+        static let value = text(17, .semibold, 1.35)
+        static let body = text(16, .medium)
+        static let bodyStrong = text(16, .semibold)
+        static let bodyBold = text(16, .bold)
+        /// Feedback that runs to paragraphs.
+        static let reading = text(16, .medium, 1.5)
+        /// The grey second line.
+        static let line = text(15, .medium)
+        static let lineStrong = text(15, .semibold)
+        static let lineBold = text(15, .bold)
+        static let label = text(14, .medium, 1.3)
+        /// The names under the tab bar's icons, and the days of the week.
+        static let small = text(13, .medium, 1.2)
+        static let tab = text(12, .medium, 1.2)
+        static let tabOn = text(12, .bold, 1.2)
+
+        /// The same style with digits that do not jitter as they change.
+        var digits: TextStyle {
+            var copy = self
+            copy.tabularDigits = true
+            return copy
+        }
     }
 
     // MARK: - Layout
 
-    public enum Spacing {
-        public static let xs: CGFloat = 4
-        public static let s: CGFloat = 8
-        public static let m: CGFloat = 12
-        public static let l: CGFloat = 16
-        public static let xl: CGFloat = 20
-        public static let xxl: CGFloat = 28
-        /// Height the floating tab bar occupies. Content scrolls under it, so
+    /// Empty space does the grouping: words start 32 points from the edge,
+    /// boxes 14 from it with 18 inside, 14 between boxes and 30 between groups.
+    public enum Space {
+        /// From the edge of the screen to a box.
+        public static let edge: CGFloat = 14
+        /// From the edge of a box to its words.
+        public static let inside: CGFloat = 18
+        /// From the edge of the screen to words outside a box.
+        public static let words: CGFloat = 32
+        public static let betweenBoxes: CGFloat = 14
+        public static let betweenGroups: CGFloat = 30
+        /// The tab bar above the home indicator. Content scrolls under it, so
         /// this is applied once in the shell and never by a screen.
-        public static let tabBarInset: CGFloat = 96
+        public static let tabBar: CGFloat = 52
+        /// Anything that can be tapped is at least this tall.
+        public static let touch: CGFloat = 44
     }
 
     public enum Radius {
-        /// Glass cards — the large, soft radius of the Today surfaces.
-        public static let glass: CGFloat = 22
-        /// Session cards sit one step tighter than the panels around them.
-        public static let session: CGFloat = 20
-        /// Stripe cards — tighter, so the colour rail reads as an edge.
-        public static let card: CGFloat = 12
-        public static let sheet: CGFloat = 24
-        public static let pill: CGFloat = 999
-        public static let chip: CGFloat = 8
-        public static let control: CGFloat = 12
-        public static let icon: CGFloat = 14
-        /// The card that says something did not go through: between a stripe
-        /// card and a glass panel, so it reads as part of the screen's flow.
-        public static let problemCard: CGFloat = 18
+        public static let box: CGFloat = 24
+        public static let field: CGFloat = 22
+        /// The chosen part of a row of choices.
+        public static let choice: CGFloat = 20
+        /// A row in a menu, a part of a grid of choices.
+        public static let row: CGFloat = 18
+        public static let day: CGFloat = 16
+        /// A small cream box inside a white one.
+        public static let inner: CGFloat = 14
+        public static let sheet: CGFloat = 36
+        public static let dialog: CGFloat = 32
     }
 
     public enum Motion {
-        /// The sheet curve used throughout the designs.
         public static let sheet = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.28)
         public static let quick = Animation.easeOut(duration: 0.18)
     }
+}
 
-    /// Width of the colour rail on a subject card. One value, because the rail
-    /// is what makes two otherwise different cards read as the same family.
-    public static let subjectRailWidth: CGFloat = 4
+extension View {
+    /// The one way text gets its face, size and line height.
+    func style(_ style: Tokens.TextStyle) -> some View {
+        font(style.font)
+            .tracking(style.tracking)
+            .lineSpacing(style.extraLeading)
+            .padding(.vertical, style.extraLeading / 2)
+    }
 }
 
 extension Color {

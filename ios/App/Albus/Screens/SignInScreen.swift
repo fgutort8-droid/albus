@@ -32,51 +32,78 @@ struct SignInScreen: View {
     }
 
     var body: some View {
-        ZStack {
-            BackgroundGradient()
-            VStack(alignment: .leading, spacing: 0) {
-                topBar
+        GeometryReader { page in
+            let whole = page.size.height + page.safeAreaInsets.top + page.safeAreaInsets.bottom
+            VStack(spacing: 0) {
+                // On a small phone, or with a problem showing, this part
+                // scrolls instead of pushing its words together.
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Tokens.Spacing.xl) {
-                        header
-                        appleButton
-                        if let message {
-                            ProblemLine(message: message)
+                    VStack(spacing: 0) {
+                        window.frame(height: whole * windowShare(of: whole) - page.safeAreaInsets.top)
+                        VStack(spacing: Tokens.Space.betweenBoxes) {
+                            if let message {
+                                ProblemBox(sentence: message)
+                            }
+                            appleButton
                         }
+                        .padding(.horizontal, Tokens.Space.edge)
+                        .padding(.top, isTight(whole) ? 6 : savingAccount ? 14 : 20)
+                        .padding(.bottom, 16)
                     }
-                    .padding(.horizontal, Tokens.Spacing.xl)
-                    .padding(.top, Tokens.Spacing.l)
-                    .padding(.bottom, Tokens.Spacing.xl)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .overlay(alignment: .top) {
+                    Color.clear.frame(height: 0.5)
+                        .background(Tokens.Palette.violet, ignoresSafeAreaEdges: .top)
                 }
 
-                // Shown whichever way the student signs in, saving an old
-                // account included: the first count follows the sign-in.
-                VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                    Text(Self.analyticsNotice)
-                        .font(Tokens.Typography.caption)
-                        .foregroundStyle(Tokens.Palette.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !savingAccount {
-                        agreementFootnote
-                    }
-                }
-                .padding(.horizontal, Tokens.Spacing.xl)
-                .padding(.bottom, Tokens.Spacing.l)
+                notice.padding(.bottom, page.safeAreaInsets.bottom == 0 ? 20 : 4)
             }
         }
+        .background(Tokens.Palette.page.ignoresSafeArea())
+        .presentationCornerRadius(Tokens.Radius.sheet)
+        .statusBar(isLight: true)
         // The line above the terms has now been shown, which is what lets
         // `Analytics` start once the student is signed in.
         .onAppear { Analytics.shared.noticeWasShown() }
-        .confirmationDialog(SignInError.appleIDInUse.message ?? "", isPresented: conflictShown,
-                            titleVisibility: .visible) {
-            Button("Sign in to that account", role: .destructive) { switchAccounts() }
-            Button("Cancel", role: .cancel) { conflict = nil }
-        } message: {
-            Text("The account on this phone hasn't been saved, so you won't be able to get back to it, and its tasks will be removed from this phone.")
-        }
+        .question("This Apple ID already has an Albus account",
+                  message: "The account on this phone hasn't been saved, so you won't be able to get back to it, and its tasks will be removed from this phone.",
+                  isPresented: conflictShown,
+                  choices: [
+                      DialogChoice(title: "Sign in to that account", kind: .red) { [conflict] in
+                          switchAccounts(to: conflict)
+                      },
+                      .cancel()
+                  ])
     }
 
     // MARK: - Pieces
+
+    /// A problem on a small phone. It gets some of the window's room, or the
+    /// button it talks about would be out of sight.
+    private func isTight(_ whole: CGFloat) -> Bool { message != nil && whole < 700 }
+
+    /// How much of the page the window takes.
+    private func windowShare(of whole: CGFloat) -> CGFloat {
+        if savingAccount { return 0.517 }
+        return isTight(whole) ? 0.46 : 0.549
+    }
+
+    /// Shown whichever way the student signs in, saving an old account
+    /// included: the first count follows the sign-in. Never inside the part
+    /// that scrolls, because this screen reports it as shown.
+    private var notice: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Balanced { Text(Self.analyticsNotice).fixedSize(horizontal: false, vertical: true) }
+            if !savingAccount { agreementFootnote }
+        }
+        .style(.label)
+        .foregroundStyle(Tokens.Palette.grey)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Tokens.Space.words)
+        .padding(.top, 8)
+        .fixedSize(horizontal: false, vertical: true)
+    }
 
     /// The phone's session could not be restored, and it holds an account's
     /// tasks. That student did not choose to leave, so the screen says what
@@ -88,68 +115,51 @@ struct SignInScreen: View {
         return localAccount.owner != nil
     }
 
-    @ViewBuilder
-    private var topBar: some View {
-        HStack {
-            if savingAccount {
-                IconButton(systemImage: "xmark", accessibilityLabel: "Close") { dismiss() }
-            }
-            Spacer()
-        }
-        .frame(height: 44)
-        .padding(.horizontal, Tokens.Spacing.xl)
-        .padding(.top, Tokens.Spacing.s)
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-            AlbusCactus(size: 64, mood: .calm)
-                .padding(.bottom, Tokens.Spacing.s)
-                .accessibilityHidden(true)
-            Text(savingAccount ? "Save your account."
-                 : wasSignedOut ? "You've been signed out" : "Welcome to Albus.")
-                .font(Tokens.Typography.title)
-                .foregroundStyle(Tokens.Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(savingAccount
-                 ? "Add Apple, so you can sign back in if you change phones. Your tasks stay on this phone."
-                 : wasSignedOut
-                    ? "Everything on this phone is still here. Sign in with the same Apple ID to pick up where you left off."
-                    : "Sign in to start planning.")
-                .font(Tokens.Typography.body)
-                .foregroundStyle(Tokens.Palette.inkSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+    private var window: BigWindow {
+        BigWindow(
+            title: savingAccount ? "Save your account" : wasSignedOut ? "You've been signed out" : "Welcome to Albus",
+            titleSize: savingAccount ? 30 : wasSignedOut ? 33 : 40,
+            line: savingAccount
+                ? "Add Apple, so you can sign back in if you change phones. Your tasks stay on this phone."
+                : wasSignedOut
+                    ? "Everything on this phone is still here. Sign in with the same Apple\u{00A0}ID to pick up where you left off."
+                    : "Sign in to start planning.",
+            figure: savingAccount ? 170 : 202,
+            light: savingAccount ? 290 : 360,
+            isWorried: message != nil,
+            topSpace: savingAccount ? 20 : 18,
+            close: savingAccount ? { dismiss() } : nil)
     }
 
     private var appleButton: some View {
-        VStack(spacing: Tokens.Spacing.m) {
-            SignInWithAppleButton(.continue) { request in
-                // A new one per attempt; the token Apple returns carries its hash.
-                let fresh = AppleSignIn.makeNonce()
-                nonce = fresh
-                request.requestedScopes = [.email]
-                request.nonce = AppleSignIn.sha256(fresh)
-            } onCompletion: { result in
-                switch result {
-                case .success(let authorization):
-                    guard let token = AppleSignIn.identityToken(from: authorization) else {
-                        message = SignInError.other.message
-                        return
-                    }
-                    signInWithApple(token: token, nonce: nonce,
-                                    code: AppleSignIn.authorizationCode(from: authorization))
-                case .failure(let error):
-                    message = SignInError.from(error).message
+        SignInWithAppleButton(.continue) { request in
+            // A new one per attempt; the token Apple returns carries its hash.
+            let fresh = AppleSignIn.makeNonce()
+            nonce = fresh
+            request.requestedScopes = [.email]
+            request.nonce = AppleSignIn.sha256(fresh)
+        } onCompletion: { result in
+            switch result {
+            case .success(let authorization):
+                guard let token = AppleSignIn.identityToken(from: authorization) else {
+                    message = SignInError.other.message
+                    return
                 }
+                signInWithApple(token: token, nonce: nonce,
+                                code: AppleSignIn.authorizationCode(from: authorization))
+            case .failure(let error):
+                message = SignInError.from(error).message
             }
-            .signInWithAppleButtonStyle(.black)
-            .frame(height: 50)
-            .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.control, style: .continuous))
-            .disabled(isWorking)
-            .accessibilityIdentifier("signIn.apple")
-
-            if isWorking { ProgressView().padding(.top, Tokens.Spacing.s) }
+        }
+        .signInWithAppleButtonStyle(.black)
+        .frame(height: 52)
+        .clipShape(Capsule())
+        .disabled(isWorking)
+        .accessibilityIdentifier("signIn.apple")
+        .overlay(alignment: .trailing) {
+            if isWorking {
+                Spinner().foregroundStyle(.white).padding(.trailing, 18)
+            }
         }
     }
 
@@ -180,9 +190,8 @@ struct SignInScreen: View {
         Binding(get: { conflict != nil }, set: { if !$0 { conflict = nil } })
     }
 
-    private func switchAccounts() {
-        guard let chosen = conflict else { return }
-        conflict = nil
+    private func switchAccounts(to chosen: Conflict?) {
+        guard let chosen else { return }
         isWorking = true
         Task {
             defer { isWorking = false }
@@ -216,12 +225,13 @@ struct SignInScreen: View {
     /// opens the right page could not find them.
     private var agreementFootnote: some View {
         let terms = Button("Terms of service") { openURL(AppLinks.terms) }
-            .foregroundStyle(Tokens.Palette.accent)
+            .fontWeight(.semibold)
+            .foregroundStyle(Tokens.Palette.violetDeep)
         let privacy = Button("Privacy policy") { openURL(AppLinks.privacy) }
-            .foregroundStyle(Tokens.Palette.accent)
+            .fontWeight(.semibold)
+            .foregroundStyle(Tokens.Palette.violetDeep)
         return VStack(alignment: .leading, spacing: 2) {
-            Text(Self.agreement)
-                .fixedSize(horizontal: false, vertical: true)
+            Balanced { Text(Self.agreement).fixedSize(horizontal: false, vertical: true) }
             // The sentence ends here. At large text sizes this line breaks in
             // two, and still reads as the end of the sentence.
             ViewThatFits(in: .horizontal) {
@@ -246,8 +256,6 @@ struct SignInScreen: View {
             }
             .buttonStyle(.plain)
         }
-        .font(Tokens.Typography.caption)
-        .foregroundStyle(Tokens.Palette.inkSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

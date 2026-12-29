@@ -41,11 +41,13 @@ final class SettingsUITests: XCTestCase {
         // A fresh account is Free, and Free includes no marking and no chat.
         // "Not included" and "0 left" are different sentences on purpose; this
         // asserts the card is not quietly rendering a zero as unlimited.
-        let notIncluded = app.staticTexts.matching(
-            NSPredicate(format: "label == 'Not included'"))
+        let notIncluded = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'Not included'"))
         XCTAssertGreaterThanOrEqual(notIncluded.count, 1,
                                     "a Free account should see at least one 'Not included' row")
-        XCTAssertFalse(app.staticTexts["Unlimited"].exists,
+        let unlimited = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'No plan limit'"))
+        XCTAssertEqual(unlimited.count, 0,
                        "a Free account is reading a zero allowance as unlimited")
 
     }
@@ -59,7 +61,7 @@ final class SettingsUITests: XCTestCase {
         let entry = app.staticTexts["When Albus speaks"]
         XCTAssertTrue(entry.waitForExistence(timeout: 15), "no notifications entry on Settings")
         entry.tap()
-        XCTAssertTrue(app.navigationBars["Notifications"].waitForExistence(timeout: 10),
+        XCTAssertTrue(app.staticTexts["Study window"].waitForExistence(timeout: 10),
                       "the notifications link does not open notification settings")
     }
 }

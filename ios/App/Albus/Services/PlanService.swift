@@ -48,6 +48,10 @@ struct PlanService {
     /// Kept as cases rather than strings so a new server error cannot be
     /// silently rendered as raw text to a student.
     enum Failure: LocalizedError, Equatable {
+        /// The server refused the assignment and did not say why. Home's title
+        /// already says as much, so it leaves this out.
+        static let unexplained = "Albus couldn't plan that."
+
         case quotaReached
         /// This week's AI plans are spent. The server answers 402 exactly as it
         /// does for the open-task cap, so the code must be read before the
@@ -232,7 +236,7 @@ struct PlanService {
         switch code {
         case 402:        return .quotaReached
         case 429:        return .rateLimited
-        case 422, 413:   return .rejected(body?.message ?? "Albus couldn't plan that.")
+        case 422, 413:   return .rejected(body?.message ?? Failure.unexplained)
         default:         return .unavailable
         }
     }

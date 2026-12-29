@@ -112,7 +112,7 @@ Terms of use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 | --- | --- |
 | Kinds of work, including "Exam or test" | `TaskType.title` (#60; still stored as `revision`). |
 | Steps by AI when allowed and within the allowance, otherwise by the phone | `PlanCoordinator.addAssignment` plans on the phone first and replaces the steps when the AI answers; `PlanService.Failure.plansLocally`; `preferences.mayUseAI`. |
-| Asks before anything goes to the AI | `AIPermissionView`, shown in onboarding before the first plan, once as a sheet for older accounts (`RootView`), and in the Grader if the answer was Not now; Settings > AI > "Plans and marking with AI" (#67). |
+| Asks before anything goes to the AI | `AIPermissionView`, shown in onboarding before the first plan, once as a sheet for older accounts (`RootView`), and in the Grader if the answer was Not now; Settings > "Plans and marking with AI" (#67). |
 | Free hours | Onboarding's "When are you free to study?" (#67); the scheduler places sessions only inside them. |
 | Tells you when something no longer fits | `PlanCoordinator.unplacedItems`; Home's "N steps don't fit before their deadlines" card and the task's own "doesn't fit" line (#69). |
 | Miss a session and the work moves | `PlanCoordinator.sweepMissedSessions`, run at launch and on return to the app (`AlbusApp.catchUp`). It can only move work to time that exists, which is why the sentence says "time you still have". |
@@ -127,7 +127,7 @@ Terms of use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 | Plan limits | `public.plans` (`0034_three_plans.sql`, `20260915120000`) and the paywall's own list (`PaywallScreen` `lines`), which match. |
 | Fair use | `20260916090000_tighten_fair_use_ceilings.sql`; the hourly and daily limits in `public.plans`. |
 | Tasks stay on the phone | `LocalAccount`; nothing downloads tasks. |
-| No ads, no tracking across apps or websites; anonymous usage counts that can be switched off | No ad SDK. `PrivacyInfo.xcprivacy` declares tracking false. The only analytics is PostHog (EU Cloud, #81): the nine events in `AnalyticsEvent`, never `identify`, no person profile (`personProfiles = .never`), and `AnalyticsFilter` drops every other event and property, including the device's name. Settings > Analytics > "Share usage counts" switches it off (`Preferences.analyticsAllowed`). `AnalyticsOutgoingTests` runs the real SDK and checks what it sends. |
+| No ads, no tracking across apps or websites; anonymous usage counts that can be switched off | No ad SDK. `PrivacyInfo.xcprivacy` declares tracking false. The only analytics is PostHog (EU Cloud, #81): the nine events in `AnalyticsEvent`, never `identify`, no person profile (`personProfiles = .never`), and `AnalyticsFilter` drops every other event and property, including the device's name. Settings > "Share usage counts" switches it off (`Preferences.analyticsAllowed`). `AnalyticsOutgoingTests` runs the real SDK and checks what it sends. |
 
 ### Left out on purpose
 
@@ -222,14 +222,14 @@ Sign in with Apple is the only way to sign in, so there is no demo account to gi
 FIRST RUN
 1. Tap Continue with Apple.
 2. Three short screens: your name (optional) and daily study hours; when you are free to study; a first task with a deadline.
-3. Albus asks permission before sending anything to the AI (guideline 5.1.2(i)). It names Anthropic and lists what a plan and a marking send. Please tap Allow to see AI plans and marking. With Not now, the phone makes every plan and the Grader asks again. Settings > AI changes it later.
+3. Albus asks permission before sending anything to the AI (guideline 5.1.2(i)). It names Anthropic and lists what a plan and a marking send. Please tap Allow to see AI plans and marking. With Not now, the phone makes every plan and the Grader asks again. Settings > "Plans and marking with AI" changes it.
 4. Albus builds the first plan, shows one short screen about it, and opens Home.
 
 BUYING A PLAN IN THE SANDBOX
 Settings > See the plans. Choose Plus or Pro, monthly or yearly, and tap the button ("Start 3 days free", or "Subscribe to Plus" if the trial has been used). Confirm in Apple's sheet. When our server has confirmed the plan, normally within a few seconds, the plans screen shows "You're on Plus" with what the plan includes; tap Start planning. If it says "Albus hasn't confirmed Plus yet", wait a moment and pull down on Settings to refresh.
 
 PAID FEATURES
-- Marking (Plus: 2 a week, Pro: 5 a week): Tools > Albus Grader > Grade a piece of work. Paste a few paragraphs (more than 30 words), or import a PDF or a photo, and tap Continue. Then choose "No extra rubric" for feedback without a mark, or add a rubric with "Type or paste a rubric" (a name, its text and its total marks, which the editor requires) and select it. If every criterion has its own marks you can untick criteria you don't want marked. Tap Mark my work. Marking takes up to a minute and returns an estimated mark with feedback. Inside a task, "Mark it against the rubric" opens the same flow for that task.
+- Marking (Plus: 2 a week, Pro: 5 a week): Tools > Albus Grader > Grade a piece of work. Paste a few paragraphs (more than 30 words), or import a PDF or a photo, and tap Continue. Then choose "No extra rubric" for feedback without a mark, or add a rubric with "Type or paste a rubric" (a name, its text and its total marks, which the editor requires) and select it. If every criterion has its own marks you can untick criteria you don't want marked. Tap Mark my work. Marking takes up to a minute and returns an estimated mark with feedback. Inside a task, "Mark my work" opens the same flow for that task.
 - More open tasks: Free keeps 5 open, Plus 10, Pro has no plan limit. Add tasks with + on Home.
 - AI plans: Free has 5 a week; Plus and Pro are unlimited within fair use. When the allowance is used, or offline, the phone makes the plan and says so.
 - Synced rubrics: the Rubrics tab. Free syncs 3, Plus 5, Pro has no plan limit.
@@ -237,7 +237,7 @@ PAID FEATURES
 RESTORE AND MANAGE
 - Restore: Settings > Restore purchases, and "Restore" at the bottom of the plans screen.
 - Manage or cancel: Settings > Manage subscription (shown on a paid plan), or choose Free on the plans screen. Both open Apple's subscription sheet.
-- Terms and Privacy are at the bottom of the plans screen and in Settings > About.
+- Terms and Privacy are at the bottom of the plans screen and of Settings.
 
 DELETING THE ACCOUNT
 Settings > Delete account, at the bottom. Press and hold Hold to delete. No typing is needed. If the account has no saved Apple token, Apple's confirmation sheet opens before deletion continues. The account and its content are deleted on our server, Sign in with Apple is revoked for Albus, and the phone is cleared. The screen warns that an Apple subscription has to be cancelled separately. What stays: payment and AI-cost records, short security records, one-way device codes, and for up to 30 days a one-way code of the Apple sign-in, so deleting and signing in again cannot reset the free limits. The privacy policy lists them.
@@ -250,9 +250,13 @@ OTHER THINGS YOU MAY NOTICE
 - The AI models are Anthropic's Claude models, called from our server. Students do not chat with a model: they get a study plan, or feedback on work they submit.
 ```
 
-The notes are 3,986 characters; App Store Connect allows 4,000, so there is
+The notes are 3,983 characters; App Store Connect allows 4,000, so there is
 little room left: cut something before adding anything. The description is
 3,194 of 4,000.
+
+**These notes describe the look of December 2026** ("Mark my work" in a task, and
+Settings without its AI and About headings). Paste them again when a build with
+that look is the one submitted; builds 1 to 10 have the old labels.
 
 Before pasting, check against the submitted build:
 
@@ -262,8 +266,8 @@ Before pasting, check against the submitted build:
    "Subscribe to Plus" (`PaywallScreen.callToAction`), "You're on Plus" and
    "Start planning" (`PurchaseConfirmation`), "Grade a piece of work",
    "No extra rubric", "Type or paste a rubric" and "Mark my work"
-   (`GraderScreen`), "Total marks" (`RubricEditorSheet`), "Mark it against
-   the rubric" (`TaskDetailScreen`), "Hold to delete"
+   (`GraderScreen`, and `TaskDetailScreen`), "Total marks"
+   (`RubricEditorSheet`), "Hold to delete"
    (`AccountDeletionScreen`), "Restore purchases" and "Manage subscription"
    (`SettingsScreen`).
 2. Done 21 November: revoking Sign in with Apple is on (`set-apple-secrets.sh`

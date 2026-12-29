@@ -51,16 +51,4 @@ struct LoadingSnapshots {
                              .environment(entitlements)
                              .environment(purchases))
     }
-
-    @Test func markingFeedbackOnItsWay() async throws {
-        try await render("2-marking-skeleton",
-                         ZStack {
-                             BackgroundGradient()
-                             ScrollView {
-                                 GradeResultSkeleton(criteria: 4)
-                                     .padding(.horizontal, Tokens.Spacing.xl)
-                                     .padding(.top, 60)
-                             }
-                         })
-    }
 }

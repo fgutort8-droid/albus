@@ -23,6 +23,12 @@ struct RubricTotalTests {
         #expect(draft(total: "32").isSavable)
     }
 
+    @Test("a rubric that only lacks its total says what the total is for")
+    func saysWhyItCannotBeSaved() {
+        #expect(draft().totalHint == "What the whole rubric is out of. Marks come back on this scale.")
+        #expect(draft(name: "", body: "").totalHint == nil, "nothing is asked of an empty form")
+    }
+
     @Test("only a total the server takes counts", arguments: ["0", "-4", "1001", "12.5", "thirty"])
     func outOfRangeIsNoTotal(typed: String) {
         let d = draft(total: typed)
@@ -71,8 +77,7 @@ struct RubricTotalTests {
                                         .init(name: "Style", marksText: "5")]
         #expect(draft(total: "100", items: items).totalHint
                 == "Your criteria add up to 10, so marks come back out of 10.")
-        #expect(draft(total: "10", items: items).totalHint
-                == "What the whole rubric is out of. Marks come back on this scale.")
+        #expect(draft(total: "10", items: items).totalHint == nil, "nothing to say when they agree")
     }
 
     @Test("a rubric saved before totals were required opens with its criteria's sum")

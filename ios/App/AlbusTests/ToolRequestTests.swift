@@ -39,7 +39,6 @@ final class ToolRequestTests: XCTestCase {
     func testTheToolsInAStepFetchNothing() async throws {
         let chips = VStack {
             ForEach(StudyTool.allCases) { tool in
-                ToolChip(tool: tool, compact: true)
                 ToolChip(tool: tool)
             }
         }

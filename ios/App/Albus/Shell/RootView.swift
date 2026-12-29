@@ -39,7 +39,7 @@ struct RootView: View {
                         // nothing goes to the AI until they answer.
                         .sheet(isPresented: Binding(get: { preferences.aiAllowed == nil },
                                                     set: { _ in })) {
-                            AIPermissionView(onAllow: { preferences.aiAllowed = true },
+                            AIPermissionView(isSheet: true, onAllow: { preferences.aiAllowed = true },
                                              onNotNow: { preferences.aiAllowed = false })
                                 .interactiveDismissDisabled()
                         }
@@ -103,14 +103,5 @@ struct RootView: View {
             return
         }
         await coordinator.syncServerCount(context: context) { await entitlements.refresh() }
-    }
-}
-
-/// Shown for the moment it takes to restore a session. Deliberately just the
-/// background — a spinner that flashes for 80ms reads as jank.
-private struct LaunchPlaceholder: View {
-    var body: some View {
-        ZStack { BackgroundGradient() }
-            .accessibilityLabel("Loading")
     }
 }

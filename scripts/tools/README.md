@@ -36,12 +36,13 @@ used to carry.
 Two sets of tests in `ios/App/AlbusTests` guard against one coming back:
 
 - `ToolLogoTests` (`ToolCatalogTests.swift`) fails if there is a picture file
-  other than the app's icon under `ios/App/Albus`, if the built app has an image
+  under `ios/App/Albus` other than the app's icon and the app's own line icons
+  (`Assets.xcassets/Icons`, one for each `Icon`), if the built app has an image
   under a tool's name, ID or site, or if the code of the tool chip, the tool card
-  or the "Leaving Albus" sheet uses an `Image`, an `AsyncImage`, a `Label` or the
-  first letters of the tool's name.
-- `ToolRequestTests` (`ToolRequestTests.swift`) draws the card, the "Leaving
-  Albus" sheet and the chips of every tool, and fails if a `URLSession` request
+  or the sheet that asks before leaving Albus uses an `Image`, an `AsyncImage`,
+  a `Label` or the first letters of the tool's name.
+- `ToolRequestTests` (`ToolRequestTests.swift`) draws the card, the sheet
+  that asks before leaving Albus and the chips of every tool, and fails if a `URLSession` request
   starts. It listens until about a second passes with nothing new, so it does not
   hear a request that starts later than that, or one from a background session.
 

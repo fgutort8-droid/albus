@@ -27,7 +27,7 @@ struct GraderPhotoRowTests {
     private static func photoRows() throws -> [(title: String, icon: String)] {
         let url = appSources.appendingPathComponent("Screens/GraderScreen.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
-        let pattern = #"importRow\("([^"]+)",\s*"[^"]*",\s*"([^"]+)"\)\s*\{\s*(?:whenRoomForRubric\s*\{\s*)?(?:workPhotoPicking|rubricPhotoPicking) = true"#
+        let pattern = #"importBox\("([^"]+)",(?:\s*line:\s*"[^"]*",)?\s*icon:\s*\.([A-Za-z]+)\)\s*\{\s*(?:whenRoomForRubric\s*\{\s*)?(?:workPhotoPicking|rubricPhotoPicking) = true"#
         let regex = try NSRegularExpression(pattern: pattern)
         let all = NSRange(source.startIndex..., in: source)
         return regex.matches(in: source, range: all).map { match in

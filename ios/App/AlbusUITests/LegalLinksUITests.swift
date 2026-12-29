@@ -71,7 +71,7 @@ final class LegalLinksUITests: XCTestCase {
             NSPredicate(format: "label == 'See the plans' OR label == 'Change plan'")).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 30))
         entry.tap()
-        let skip = app.otherElements["Skip the introduction"]
+        let skip = app.descendants(matching: .any)["Skip the introduction"]
         if skip.waitForExistence(timeout: 10) { skip.tap() }
         // The purchase bar rises last; until it has, the footer may not exist.
         let purchase = app.buttons.matching(NSPredicate(format:

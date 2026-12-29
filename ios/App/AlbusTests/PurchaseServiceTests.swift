@@ -276,12 +276,12 @@ struct PurchaseServiceTests {
                                             entitlements: entitlements,
                                             attempts: 3, interval: .zero)
 
-        guard case .message(let text) = result else {
+        guard case .message(let notice) = result else {
             Issue.record("expected a message, got \(result)")
             return
         }
-        #expect(text.contains("Payment done"))
-        #expect(!text.localizedCaseInsensitiveContains("fail"))
+        #expect(notice.text.contains("Payment done"))
+        #expect(!notice.text.localizedCaseInsensitiveContains("fail"))
     }
 
     @Test("a lower plan starts at the next renewal, so nothing is awaited")
@@ -295,7 +295,7 @@ struct PurchaseServiceTests {
                                             entitlements: entitlements,
                                             attempts: 3, interval: .zero)
 
-        #expect(result == .message("You'll move to Plus at your next renewal."))
+        #expect(result == .message(PurchaseFlow.Notice("You'll move to Plus at your next renewal.", tone: .waiting)))
         #expect(await reader.fetches == 1)
     }
 
@@ -325,7 +325,8 @@ struct PurchaseServiceTests {
                                             entitlements: entitlements,
                                             attempts: 1, interval: .zero)
 
-        #expect(result == .message("Waiting for approval. Plus switches on once it's approved."))
+        #expect(result == .message(PurchaseFlow.Notice("Waiting for approval. Plus switches on once it's approved.",
+                                                       tone: .waiting)))
     }
 
     @Test("closing Apple's sheet says nothing")
@@ -347,10 +348,10 @@ struct PurchaseServiceTests {
         let (service, _) = await started()
         let entitlements = EntitlementService(reader: PlanSequence([Self.plan(.free), Self.plan(.plus)]))
 
-        let text = await PurchaseFlow.restore(purchases: service, entitlements: entitlements,
-                                              attempts: 3, interval: .zero)
+        let notice = await PurchaseFlow.restore(purchases: service, entitlements: entitlements,
+                                                attempts: 3, interval: .zero)
 
-        #expect(text == "Restored. You're on Plus.")
+        #expect(notice == PurchaseFlow.Notice("Restored. You're on Plus.", tone: .good))
     }
 
     @Test("an Apple ID with nothing to restore is told so")
@@ -360,10 +361,10 @@ struct PurchaseServiceTests {
         let (service, _) = await started(store)
         let entitlements = EntitlementService(reader: PlanSequence([Self.plan(.free)]))
 
-        let text = await PurchaseFlow.restore(purchases: service, entitlements: entitlements,
-                                              attempts: 1, interval: .zero)
+        let notice = await PurchaseFlow.restore(purchases: service, entitlements: entitlements,
+                                                attempts: 1, interval: .zero)
 
-        #expect(text == "This Apple ID has no active Albus subscription to restore.")
+        #expect(notice.text == "This Apple ID has no active Albus subscription to restore.")
     }
 
     @Test("when Apple's sheet can't open, its web page does")
