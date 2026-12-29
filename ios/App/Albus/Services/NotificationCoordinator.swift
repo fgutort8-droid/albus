@@ -181,7 +181,7 @@ final class NotificationCoordinator {
             // Resolved here and passed in, because rendering the cactus is the
             // one part of building a request that needs the main actor. Handing
             // `request` a plain file URL is what keeps it `nonisolated`.
-            let artwork = CactusAttachment.shared.masterURL(for: notification.mood)
+            let artwork = CactusAttachment.shared.masterURL(for: notification)
             await client.add(notification, artwork: artwork)
             if suspendedForDeletion {
                 await client.remove(identifiers: [notification.id])

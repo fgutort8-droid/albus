@@ -52,9 +52,10 @@ struct PlanDoorWiringTests {
                     && context.contains("taskLimit(reachedBy:"),
                     "Home opens the add form without asking the plan")
         }
-        // Every door: "+", and "Add an assignment" on the first-run and the
-        // all-caught-up empty states.
-        #expect(home.components(separatedBy: "{ addTask() }").count - 1 == 3)
+        // Every door: "+", and the window's "Add an assignment", which the first
+        // run and "All caught up" share.
+        #expect(home.components(separatedBy: "{ addTask() }").count - 1 == 2)
+        #expect(home.components(separatedBy: "addTask()").count - 1 == 3, "a door this test does not know")
     }
 
     @Test("every new-rubric door asks the plan first",

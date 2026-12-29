@@ -87,7 +87,17 @@ targets:
         CFBundleDisplayName: Albus
         # Transport uses system TLS; authentication uses system security APIs.
         ITSAppUsesNonExemptEncryption: false
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: Launch
+        # The two typefaces, bundled in App/Albus/Resources/Fonts. Both are
+        # under the SIL Open Font License; its text ships in
+        # Resources/Licences.txt, which Settings shows.
+        UIAppFonts:
+          - Figtree-Medium.ttf
+          - Figtree-SemiBold.ttf
+          - Figtree-Bold.ttf
+          - Gabarito-Medium.ttf
+          - Gabarito-SemiBold.ttf
         SUPABASE_URL: $(SUPABASE_URL)
         SUPABASE_PUBLISHABLE_KEY: $(SUPABASE_PUBLISHABLE_KEY)
         ALBUS_SIGNED_BUILD: $(ALBUS_SIGNED_BUILD)

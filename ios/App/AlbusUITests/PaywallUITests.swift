@@ -53,7 +53,7 @@ final class PaywallUITests: XCTestCase {
         entry.tap()
 
         // The intro animation runs first; a tap skips it.
-        let skip = app.otherElements["Skip the introduction"]
+        let skip = app.descendants(matching: .any)["Skip the introduction"]
         if skip.waitForExistence(timeout: 10) { skip.tap() }
 
         // The purchase bar is the last thing to rise, so its arrival means
@@ -130,7 +130,7 @@ final class PaywallUITests: XCTestCase {
         XCTAssertTrue(pro.label.contains("your current plan"),
                       "the paywall does not say which plan the student is on "
                       + "(Pro reads '\(pro.label)')")
-        XCTAssertTrue(app.staticTexts["CURRENT"].exists,
+        XCTAssertTrue(app.staticTexts["Current"].exists,
                       "nothing on the paywall is marked as the current plan")
 
         // The screen opens on Plus, so a Pro subscriber is first offered a

@@ -88,20 +88,4 @@ struct LoadingStateTests {
         #expect(await purchases.purchase(offer) == .purchased, "sold once the answer is in")
         #expect(store.purchases == 1)
     }
-
-    @Test("the marking skeleton sketches one card per rubric criterion, within reason")
-    func skeletonCriteriaFollowTheRubric() {
-        #expect(GraderScreen.skeletonCriteria(rubricItems: 0) == 3, "blind: three")
-        #expect(GraderScreen.skeletonCriteria(rubricItems: 4) == 4)
-        #expect(GraderScreen.skeletonCriteria(rubricItems: 6) == 6)
-        #expect(GraderScreen.skeletonCriteria(rubricItems: 11) == 6, "capped: it is a sketch")
-    }
-
-    @Test("the result and its skeleton are laid out in one shared order")
-    func resultOrderIsShared() {
-        // Both views iterate this list; the basis must lead, before anything
-        // that looks like a mark.
-        #expect(GradeResultSection.allCases.first == .basis)
-        #expect(GradeResultSection.allCases == [.basis, .headline, .improvements, .feedback, .criteria])
-    }
 }

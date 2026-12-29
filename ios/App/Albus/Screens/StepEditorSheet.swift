@@ -53,100 +53,58 @@ struct StepEditorSheet: View {
 
     private static let presets = [15, 25, 30, 45, 60, 90]
 
+    private var preset: Binding<Int> {
+        Binding(get: { Int(draft.minutesText.trimmed) ?? 0 }, set: { draft.minutesText = String($0) })
+    }
+
     var body: some View {
-        AlbusSheetScaffold(
-            eyebrow: draft.isExisting ? "Editing a step" : "Adding a step",
-            title: draft.isExisting ? "What changed?" : "What are you doing?",
-            primaryTitle: "Save",
-            isPrimaryEnabled: draft.isSavable,
-            primaryAction: {
-                onSave(draft)
-                dismiss()
-            },
-            onCancel: { dismiss() },
-            detents: [.medium, .large]
-        ) {
-            SheetField(label: "The step") {
-                TextField("Read chapter 4 and take notes", text: $draft.title, axis: .vertical)
-                    .lineLimit(1...4)
-                    .font(Tokens.Typography.body)
+        AlbusSheet(draft.isExisting ? "What changed?" : "What are you doing?",
+                   close: .cross { dismiss() }, detents: [.height(560), .large]) {
+            Field("The step") {
+                FieldInput(label: "The step", prompt: "Read chapter 4 and take notes",
+                           text: $draft.title, lines: 1...4)
                     .textInputAutocapitalization(.sentences)
             }
 
-            VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                SheetField(label: "How long") {
-                    HStack {
-                        TextField("30", text: $draft.minutesText)
-                            .keyboardType(.numberPad)
-                            .font(Tokens.Typography.body)
-                        Text("minutes")
-                            .font(Tokens.Typography.caption)
-                            .foregroundStyle(Tokens.Palette.inkMuted)
-                    }
+            Field("How long", hint: "Anywhere between 5 and 600 minutes.") {
+                HStack {
+                    FieldInput(label: "How long, in minutes", prompt: "30", text: $draft.minutesText)
+                        .keyboardType(.numberPad)
+                    Text("minutes")
+                        .style(.body)
+                        .foregroundStyle(Tokens.Palette.grey)
+                        .accessibilityHidden(true)
                 }
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Tokens.Spacing.s) {
-                        ForEach(Self.presets, id: \.self) { value in
-                            FilterChip(title: "\(value)m",
-                                       isSelected: draft.minutesText == String(value)) {
-                                // Snappy, because this is a chip a student taps
-                                // three or four times deciding — a slow spring
-                                // here reads as lag rather than polish. The
-                                // quick curve, as Home's filter chips use: it
-                                // is done before the next tap lands.
-                                withAnimation(Tokens.Motion.quick) {
-                                    draft.minutesText = String(value)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                AlbusNote("Changing this re-flows everything after it. Anywhere between "
-                          + "**5 and 600 minutes**.")
             }
+
+            ChoiceBar(options: Self.presets, selection: preset) { "\($0)m" }
 
             if draft.isExisting, onDelete != nil {
-                Button(role: .destructive) { confirmingDelete = true } label: {
-                    HStack(spacing: Tokens.Spacing.s) {
-                        Image(systemName: "trash")
-                        Text("Delete step")
-                    }
-                    .font(Tokens.Typography.label)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Tokens.Palette.danger)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Tokens.Spacing.m)
-                    .background(Tokens.Palette.danger.opacity(0.10),
-                                in: RoundedRectangle(cornerRadius: Tokens.Radius.control,
-                                                     style: .continuous))
-                }
-                .buttonStyle(.plain)
+                AlbusButton(title: "Delete step", kind: .wordRed) { confirmingDelete = true }
             }
-        }
-        // Destructive confirmation stays a system dialog on purpose. It is the
-        // one interaction where familiarity beats personality: a student needs
-        // to recognise it instantly as "this deletes something", and every
-        // other app on the phone has taught them what this looks like.
-        .confirmationDialog("Delete this step?", isPresented: $confirmingDelete,
-                            titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                onDelete?()
+        } foot: {
+            AlbusButton(title: "Save", isEnabled: draft.isSavable) {
+                onSave(draft)
                 dismiss()
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The time it was holding goes back to the rest of your plan.")
         }
+        .question("Delete this step?",
+                  message: "The time it was holding goes back to the rest of your plan.",
+                  isPresented: $confirmingDelete,
+                  choices: [
+                      DialogChoice(title: "Delete", kind: .red) {
+                          onDelete?()
+                          dismiss()
+                      },
+                      .cancel()
+                  ])
     }
 }
 
 /// Reordering the plan.
 ///
-/// A `List` in edit mode rather than drag handles on the main screen: the plan
-/// is a custom rail with a connector between nodes, and a drag gesture on top of
-/// that fights the scroll view. A separate sheet gets the system behaviour for
+/// A `List` in edit mode rather than drag handles on the main screen, where a
+/// drag gesture would fight the scroll view. A separate sheet gets the system behaviour for
 /// free and is honest about being a mode.
 struct StepReorderSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -154,30 +112,42 @@ struct StepReorderSheet: View {
     let steps: [Subtask]
     let onMove: (IndexSet, Int) -> Void
 
+    private static let rowHeight: CGFloat = 58
+
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 14) {
+            SheetTop(title: "Reorder plan", close: .done { dismiss() })
             List {
                 ForEach(steps) { step in
-                    HStack(spacing: Tokens.Spacing.m) {
+                    HStack(spacing: 10) {
                         Text(step.title)
-                            .font(Tokens.Typography.label)
+                            .style(.bodyStrong)
                             .foregroundStyle(Tokens.Palette.ink)
-                        Spacer()
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         Text(DurationText.short(minutes: step.estimatedMinutes))
-                            .font(Tokens.Typography.mono)
-                            .foregroundStyle(Tokens.Palette.inkMuted)
+                            .style(.line.digits)
+                            .foregroundStyle(Tokens.Palette.grey)
                     }
+                    .frame(minHeight: Self.rowHeight)
+                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.Space.inside, bottom: 0, trailing: 6))
+                    .listRowBackground(Tokens.Palette.box)
+                    .listRowSeparator(.hidden)
                 }
                 .onMove(perform: onMove)
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("Reorder plan")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+            .environment(\.defaultMinListRowHeight, Self.rowHeight)
+            .contentMargins(.vertical, 8, for: .scrollContent)
+            .background(Tokens.Palette.box)
+            .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
+            // As tall as its rows; a long plan scrolls inside.
+            .frame(maxHeight: CGFloat(steps.count) * Self.rowHeight + 24)
+            .padding(.horizontal, Tokens.Space.edge)
+            Spacer(minLength: 0)
         }
+        .sheetPaper()
     }
 }

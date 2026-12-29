@@ -92,7 +92,7 @@ enum OnboardingPath {
     static func reachApp(_ app: XCUIApplication, file: StaticString = #filePath,
                          line: UInt = #line) {
         let home = app.buttons["Home"]        // present in the app, absent in onboarding
-        let onboarding = app.staticTexts["A few things first."]
+        let onboarding = app.staticTexts["A few things first"]
 
         // Whichever appears first decides the path. An install that already has
         // a session never sees onboarding at all.

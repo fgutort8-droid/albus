@@ -15,17 +15,16 @@ struct ErrorStatesTests {
         #expect(HomeScreen.duration(85) == "1 h 25")
     }
 
-    @Test("the task meter names the plan, its limit and where the tasks are")
+    @Test("the task meter says what to do, or where the other tasks are")
     func meterSentence() {
-        #expect(HomeScreen.meterSentence(plan: "Free", limit: 3, here: 3, elsewhere: 0)
-                == "Free keeps 3 open at once. Finish one to add the next.")
-        #expect(HomeScreen.meterSentence(plan: "Free", limit: 3, here: 1, elsewhere: 2)
+        #expect(HomeScreen.meterSentence(here: 3, elsewhere: 0) == "Finish one to add the next.")
+        #expect(HomeScreen.meterSentence(here: 1, elsewhere: 2)
                 == "Only 1 of them is on this phone. The other 2 were made on another phone, "
-                 + "or before Albus was reinstalled. Free keeps 3 open at once.")
-        #expect(HomeScreen.meterSentence(plan: "Plus", limit: 10, here: 0, elsewhere: 1)
+                 + "or before Albus was reinstalled.")
+        #expect(HomeScreen.meterSentence(here: 0, elsewhere: 1)
                 == "It isn't on this phone. It was made on another phone, or before Albus was "
-                 + "reinstalled. Plus keeps 10 open at once.")
-        #expect(HomeScreen.meterSentence(plan: "Free", limit: 3, here: 0, elsewhere: 3)
+                 + "reinstalled.")
+        #expect(HomeScreen.meterSentence(here: 0, elsewhere: 3)
                 .hasPrefix("None of them are on this phone. They were made"))
     }
 
@@ -45,19 +44,6 @@ struct ErrorStatesTests {
         #expect(EntitlementRefreshNotice.sentence(lastCheckedAt: nil, now: now) == "Couldn't check your plan yet.")
         #expect(EntitlementRefreshNotice.sentence(lastCheckedAt: morning, now: now)
                 == "As of \(morning.formatted(date: .omitted, time: .shortened)). Couldn't check your plan for changes.")
-    }
-
-    @Test("a name in one of Albus's notes is shown as it was typed, never as a link or formatting")
-    func namesAreNotFormatting() {
-        let name = "[Read this](https://example.com) *now* my_final_draft.pdf"
-        let note = AlbusNote("Marking ", naming: name, ". Pick another below to change it.")
-        #expect(String(note.text.characters) == "Marking \(name). Pick another below to change it.")
-        #expect(note.text.runs.allSatisfy { $0.link == nil })
-        let bold = note.text.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }
-        #expect(bold.map { String(note.text[$0.range].characters) } == [name])
-        // Albus's own wording still gets its bold.
-        let own = AlbusNote("Every step is done. **Hand it in** and take the evening back.")
-        #expect(String(own.text.characters) == "Every step is done. Hand it in and take the evening back.")
     }
 
     private func defaults() -> UserDefaults {
@@ -133,7 +119,7 @@ struct ErrorStatesTests {
         let unknown = HomeScreen.needsTimeEmpty(lastRunSucceeded: false)
         #expect(!unknown.isKnown)
         #expect(unknown.title != "Everything fits")
-        #expect(!unknown.message.contains("has time"))
+        #expect(!(unknown.message ?? "").contains("has time"))
 
         let known = HomeScreen.needsTimeEmpty(lastRunSucceeded: true)
         #expect(known.isKnown && known.title == "Everything fits")

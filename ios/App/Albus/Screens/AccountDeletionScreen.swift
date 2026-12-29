@@ -15,82 +15,84 @@ struct AccountDeletionScreen: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.l) {
-                Text(recovering ? "Finish deleting your account" : "Delete your account")
-                    .font(Tokens.Typography.title)
-                    .foregroundStyle(Tokens.Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if recovering {
-                    Text("Albus needs to finish clearing this phone before you can start again.")
-                        .font(Tokens.Typography.body)
-                        .foregroundStyle(Tokens.Palette.inkSecondary)
-                } else {
-                    Text("Your assignments, plans, saved rubrics and marks are deleted for good. "
-                         + "Signing in again starts a new, empty account.")
-                        .font(Tokens.Typography.body)
-                        .foregroundStyle(Tokens.Palette.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    // The one thing deleting does not do, said where it cannot
-                    // be missed: Apple bills a subscription, not Albus.
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-                            Text("It doesn't cancel a subscription")
-                                .font(Tokens.Typography.cardTitle)
-                                .foregroundStyle(Tokens.Palette.ink)
-                            Text("Apple keeps billing until you cancel in Settings → your name → Subscriptions.")
-                                .font(Tokens.Typography.caption)
-                                .foregroundStyle(Tokens.Palette.inkSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-
-                    Text("If Albus can't reach your account, only this phone is cleared. "
-                         + "Payment and security records may be kept.")
-                        .font(Tokens.Typography.caption)
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Privacy policy") { openURL(AppLinks.privacy) }
-                        .font(Tokens.Typography.caption)
-                        .foregroundStyle(Tokens.Palette.accent)
-                }
-
-                // No Albus here: a worried cactus on the way out reads as guilt.
-                if let message = deletion.errorMessage {
-                    ProblemCard(title: deletion.errorTitle ?? AccountDeletion.notDeleted, message: message)
-                }
-            }
-            .padding(Tokens.Spacing.xl)
+        Group {
+            if recovering { finishing } else { asking }
         }
-        .scrollContentBackground(.hidden)
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: Tokens.Spacing.s) {
-                if deletion.isBusy {
-                    ProgressView("Deleting your account…")
-                        .frame(height: 50)
-                } else if recovering {
-                    PrimaryButton(title: "Finish clearing") { Task { await removeAccount() } }
-                } else {
-                    HoldToConfirmButton(title: "Hold to delete") { Task { await removeAccount() } }
-                        .accessibilityIdentifier("confirmAccountDeletion")
-                }
-                if !recovering {
-                    Button("Cancel") { dismiss() }
-                        .font(Tokens.Typography.label)
-                        .foregroundStyle(Tokens.Palette.inkSecondary)
-                        .frame(height: 44)
-                        .disabled(deletion.isBusy)
-                }
-            }
-            .padding(.horizontal, Tokens.Spacing.xl)
-            .padding(.bottom, Tokens.Spacing.l)
-        }
+        .foregroundStyle(Tokens.Palette.ink)
         .interactiveDismissDisabled(deletion.isBusy)
         .task {
             if recovering { await removeAccount() }
         }
+    }
+
+    /// The sheet from Settings. No Albus here: a worried cactus on the way out
+    /// reads as guilt.
+    private var asking: some View {
+        AlbusSheet("Delete your account", problem: deletion.errorMessage.map {
+            ProblemBox(title: deletion.errorTitle ?? AccountDeletion.notDeleted, message: $0)
+        }) {
+            Text("Your assignments, plans, saved rubrics and marks are deleted for good. "
+                 + "Signing in again starts a new, empty account.")
+                .style(.body)
+                .fixedSize(horizontal: false, vertical: true)
+                .box()
+
+            // The one thing deleting does not do, said where it cannot be
+            // missed: Apple bills a subscription, not Albus.
+            BoxWords(title: "It doesn't cancel a subscription",
+                     line: "Apple keeps billing until you cancel in Settings → your name → Subscriptions.")
+                .box()
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text("If Albus can't reach your account, only this phone is cleared. "
+                     + "Payment and security records may be kept.")
+                    .style(.label)
+                    .foregroundStyle(Tokens.Palette.grey)
+                    .fixedSize(horizontal: false, vertical: true)
+                TextLink("Privacy policy") { openURL(AppLinks.privacy) }
+            }
+            .padding(.horizontal, Tokens.Space.inside)
+        } foot: {
+            if deletion.isBusy {
+                deleting
+            } else {
+                HoldToConfirmButton(title: "Hold to delete") { Task { await removeAccount() } }
+                    .accessibilityIdentifier("confirmAccountDeletion")
+            }
+            AlbusButton(title: "Cancel", kind: .word, isEnabled: !deletion.isBusy) { dismiss() }
+                .padding(.top, 10)
+        }
+    }
+
+    /// The account is gone and this phone is not yet clear. A page of its own,
+    /// with no way out but forward: the window itself says what is left.
+    private var finishing: some View {
+        let needs = "Albus needs to finish clearing this phone before you can start again."
+        let failure = deletion.isBusy ? nil : deletion.errorMessage
+        return WindowPage(WindowLook(
+            tone: failure == nil ? .violet : .amber,
+            title: failure == nil ? "Finish deleting your account"
+                                  : deletion.errorTitle ?? AccountDeletion.notDeleted,
+            line: failure ?? needs,
+            bottomSpace: 32)) {
+            if failure != nil {
+                Text(needs)
+                    .style(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .box()
+            }
+        }
+        .footBar {
+            if deletion.isBusy {
+                deleting
+            } else {
+                AlbusButton(title: "Finish clearing") { Task { await removeAccount() } }
+            }
+        }
+    }
+
+    private var deleting: some View {
+        AlbusButton(title: "Deleting your account…", kind: .red, isBusy: true) {}
     }
 
     /// Without Apple's sheet unless the server needs it

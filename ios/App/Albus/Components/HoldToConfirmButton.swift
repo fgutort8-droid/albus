@@ -37,8 +37,7 @@ struct HoldToConfirmButton: View {
 
     private func label(_ color: Color) -> some View {
         Text(title)
-            .font(Tokens.Typography.label)
-            .fontWeight(.semibold)
+            .style(.button)
             .foregroundStyle(color)
             .frame(maxWidth: .infinity)
     }
@@ -46,12 +45,12 @@ struct HoldToConfirmButton: View {
     var body: some View {
         ZStack {
             Capsule()
-                .fill(Tokens.Palette.danger.opacity(0.12))
-            label(Tokens.Palette.danger)
+                .fill(Tokens.Palette.redBox)
+            label(Tokens.Palette.red)
             // The fill and its white label, cut to the fill's width, so the
             // words turn white exactly where the colour has reached them.
             ZStack {
-                Capsule().fill(Tokens.Palette.danger)
+                Capsule().fill(Tokens.Palette.redFill)
                 label(.white)
             }
             .mask(alignment: .leading) {
@@ -60,7 +59,7 @@ struct HoldToConfirmButton: View {
                 }
             }
         }
-        .frame(height: 50)
+        .frame(height: 52)
         .clipShape(Capsule())
         .contentShape(Capsule())
         .opacity(isEnabled ? 1 : 0.5)

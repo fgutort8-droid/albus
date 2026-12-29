@@ -216,14 +216,24 @@ struct PricingTests {
         #expect(PaywallScreen.Plan.pro.lines.first?.0 == "Unlimited AI plans within fair use")
     }
 
-    /// "Answers back" sold Ask Albus, which no longer exists. A pitch that
+    /// "Answers back" sold Ask Albus, which no longer exists. A line that
     /// promises a withdrawn feature is a mis-sold plan, not a stale string.
-    @Test("no plan's pitch promises the withdrawn assistant")
-    func pitchesPromiseOnlyWhatShips() {
+    @Test("no plan promises the withdrawn assistant")
+    func plansPromiseOnlyWhatShips() {
         for plan in PaywallScreen.Plan.allCases {
-            #expect(!plan.pitch.localizedCaseInsensitiveContains("answer"),
-                    "\(plan) pitch: \(plan.pitch)")
+            for (title, detail) in plan.lines {
+                #expect(!(title + (detail ?? "")).localizedCaseInsensitiveContains("answer"),
+                        "\(plan): \(title)")
+            }
         }
+    }
+
+    /// "Unlimited" is only true of the plan. The account safety limits behind
+    /// it are said on the card, once.
+    @Test("Pro's card says that safety limits still apply")
+    func unlimitedNamesItsLimits() {
+        let details = PaywallScreen.Plan.pro.lines.compactMap(\.1)
+        #expect(details == ["Safety limits apply to tasks and rubrics."])
     }
 
     /// Every plan says the same things in the same order, so the eye can
@@ -239,7 +249,7 @@ struct PricingTests {
     @Test("Free appears on the paywall")
     func freeIsShown() {
         #expect(PaywallScreen.Plan.allCases.contains(.free))
-        #expect(PaywallScreen.Plan.free.pitch.isEmpty == false)
+        #expect(PaywallScreen.Plan.free.lines.isEmpty == false)
     }
 }
 

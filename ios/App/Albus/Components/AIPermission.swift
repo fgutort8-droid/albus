@@ -21,72 +21,73 @@ import SwiftUI
 struct AIPermissionView: View {
     @Environment(\.openURL) private var openURL
 
+    /// Asked over another page rather than as a step of the set-up.
+    var isSheet = false
     let onAllow: () -> Void
     let onNotNow: () -> Void
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.l) {
-                AlbusCactus(size: 56, mood: .calm)
-                    .accessibilityHidden(true)
-
-                Text("Albus plans and marks with AI")
-                    .font(Tokens.Typography.title)
-                    .foregroundStyle(Tokens.Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text("To write your study plans and mark your work, Albus sends what each one "
-                     + "needs to Anthropic, the company that runs the AI.")
-                    .font(Tokens.Typography.body)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                    point("For a plan: the task's title, type, deadline, hours and priority, "
-                          + "how long you can study each day, "
-                          + "and your notes and rubric if you added them.")
-                    point("For marking: the text of your work, its title or file name, its type, "
-                          + "the rubric with its total marks, and the criteria you chose.")
-                    point("Your files and photos stay on your phone. Albus reads them there.")
-                }
-
-                Button("Privacy policy") { openURL(AppLinks.privacy) }
-                    .font(Tokens.Typography.caption)
-                    .foregroundStyle(Tokens.Palette.accent)
-            }
-            .padding(.horizontal, Tokens.Spacing.xl)
-            .padding(.top, Tokens.Spacing.xxl)
-        }
-        .scrollContentBackground(.hidden)
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: Tokens.Spacing.s) {
-                PrimaryButton(title: "Allow", action: onAllow)
-                Button("Not now", action: onNotNow)
-                    .font(Tokens.Typography.label)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-                    .frame(height: 44)
-                Text("Without AI, Albus still plans your study sessions on your phone. "
-                     + "You can change this in Settings.")
-                    .font(Tokens.Typography.micro)
-                    .foregroundStyle(Tokens.Palette.inkMuted)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, Tokens.Spacing.xl)
-            .padding(.bottom, Tokens.Spacing.l)
-        }
+    private var look: WindowLook {
+        WindowLook(title: "Albus plans and marks with AI", figure: .albus(size: 96), isInSheet: isSheet)
     }
 
-    private func point(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Tokens.Spacing.s) {
-            Image(systemName: "circle.fill")
-                .font(.system(size: 5))
-                .foregroundStyle(Tokens.Palette.accent)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(Tokens.Typography.caption)
-                .foregroundStyle(Tokens.Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+    var body: some View {
+        Group {
+            if isSheet {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        WindowHeader(look: look)
+                        words
+                            .padding(.horizontal, Tokens.Space.edge)
+                            .padding(.top, 20)
+                            .padding(.bottom, 24)
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .footBar { foot }
+                .sheetPaper()
+            } else {
+                WindowPage(look) { words }.footBar { foot }
+            }
         }
+        .foregroundStyle(Tokens.Palette.ink)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: Tokens.Space.betweenBoxes) {
+            Text("To write your study plans and mark your work, Albus sends what each one "
+                 + "needs to Anthropic, the company that runs the AI.")
+                .style(.body)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Tokens.Space.inside)
+
+            VStack(alignment: .leading, spacing: 14) {
+                point("For a plan:", "the task's title, type, deadline, hours and priority, "
+                      + "how long you can study each day, "
+                      + "and your notes and rubric if you added them.")
+                point("For marking:", "the text of your work, its title or file name, its type, "
+                      + "the rubric with its total marks, and the criteria you chose.")
+                point("Your files and photos stay on your phone.", "Albus reads them there.")
+            }
+            .box()
+
+            TextLink("Privacy policy") { openURL(AppLinks.privacy) }
+                .padding(.horizontal, Tokens.Space.inside)
+                .padding(.top, -8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var foot: some View {
+        AlbusButton(title: "Allow", action: onAllow)
+        AlbusButton(title: "Not now", kind: .soft, action: onNotNow)
+            .padding(.top, 10)
+        FootNote("Without AI, Albus still plans your study sessions on your phone. "
+                 + "You can change this in Settings.")
+    }
+
+    private func point(_ lead: String, _ rest: String) -> some View {
+        (Text(lead).font(Tokens.TextStyle.lineBold.font) + Text(" " + rest))
+            .style(.line)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

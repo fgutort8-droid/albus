@@ -51,18 +51,9 @@ struct AddTaskSheet: View {
     }
 
     var body: some View {
-        AlbusSheetScaffold(
-            eyebrow: "New assignment",
-            title: "What's on your plate?",
-            primaryTitle: "Plan it",
-            isPrimaryEnabled: canAdd,
-            primaryAction: add,
-            onCancel: { dismiss() }
-        ) {
-            // "Title", not "Assignment": the eyebrow right above already says
-            // this is a new assignment.
-            SheetField(label: "Title") {
-                TextField("What is it?", text: $title)
+        AlbusSheet("What's on your plate?", close: .cross { dismiss() }) {
+            Field("Title") {
+                FieldInput(label: "Title", prompt: "What is it?", text: $title)
                     .textInputAutocapitalization(.sentences)
                     .onChange(of: title) {
                         if title.serverLength > NewAssignment.maxTitleCharacters {
@@ -71,91 +62,64 @@ struct AddTaskSheet: View {
                     }
             }
 
-            SheetPicker(label: "Type",
-                        options: TaskType.offered.map { (value: $0.rawValue, title: $0.title) },
-                        selection: $taskType)
+            MenuField(label: "Type",
+                      options: TaskType.offered.map { (value: $0.rawValue, title: $0.title) },
+                      selection: $taskType)
 
-            VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                SheetPicker(
-                    label: "Subject",
-                    options: [(value: UUID?.none, title: "None")]
-                        + courses.map { (value: UUID?.some($0.id), title: $0.displayName) },
-                    selection: $courseID
-                )
-                // Subjects had no way of being created, so the picker was
-                // permanently empty and every assignment was "General" —
-                // which also meant Albus never knew what the student takes.
-                Button("New subject\u{2026}") { addingCourse = true }
-                    .font(Tokens.Typography.caption)
-                    .foregroundStyle(Tokens.Palette.accent)
-            }
+            // Subjects had no way of being created, so the picker was
+            // permanently empty and every assignment was "General" — which
+            // also meant Albus never knew what the student takes.
+            MenuField(label: "Subject",
+                      options: [(value: UUID?.none, title: "None")]
+                          + courses.map { (value: UUID?.some($0.id), title: $0.displayName) },
+                      selection: $courseID,
+                      linkTitle: "New subject\u{2026}") { addingCourse = true }
 
+            MenuField(label: "Marked against",
+                      options: [(value: UUID?.none, title: "None")]
+                          + rubrics.map { (value: UUID?.some($0.id), title: $0.name) },
+                      selection: $rubricID,
+                      hint: selectedRubric?.summary ?? "Optional",
+                      problem: rubricSyncFailure,
+                      linkTitle: "New rubric\u{2026}") { newRubric() }
 
-            VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                SheetPicker(
-                    label: "Marked against",
-                    options: [(value: UUID?.none, title: "None")]
-                        + rubrics.map { (value: UUID?.some($0.id), title: $0.name) },
-                    selection: $rubricID
-                )
-                Button("New rubric\u{2026}") { newRubric() }
-                    .font(Tokens.Typography.caption)
-                    .foregroundStyle(Tokens.Palette.accent)
-                Text(selectedRubric == nil
-                     ? "Optional. Use a rubric to guide your plan. Plus and Pro can estimate a mark against it later."
-                     : selectedRubric!.summary)
-                    .font(Tokens.Typography.micro)
-                    .foregroundStyle(Tokens.Palette.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let rubricSyncFailure {
-                    ProblemLine(message: rubricSyncFailure)
-                }
-            }
-
-            SheetField(label: "Instructions (optional)") {
-                TextEditor(text: $notes)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 70)
-                    .font(Tokens.Typography.body)
+            Field("Instructions (optional)") {
+                FieldEditor(prompt: "Anything the teacher said: sources to use, a word count, a question to answer.",
+                            text: $notes)
+                    .accessibilityLabel("Instructions")
                     .onChange(of: notes) {
                         if notes.serverLength > NewAssignment.maxNoteCharacters {
                             notes = notes.cappedForServer(NewAssignment.maxNoteCharacters)
                         }
                     }
             }
-            Text("Anything the teacher said: sources to use, a word count, a question to answer.")
-                .font(Tokens.Typography.micro)
-                .foregroundStyle(Tokens.Palette.inkMuted)
-                .padding(.top, -Tokens.Spacing.s)
 
-            VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-                Text("Priority")
-                    .font(Tokens.Typography.micro)
-                    .tracking(Tokens.Tracking.overline)
-                    .foregroundStyle(Tokens.Palette.inkMuted)
-                    .textCase(.uppercase)
-                Picker("Priority", selection: $priority) {
-                    ForEach(AssignmentPriority.allCases) { Text($0.title).tag($0) }
+            Field("Priority") {
+                HStack(spacing: 0) {
+                    ForEach(AssignmentPriority.allCases) { option in
+                        ChoicePart(title: option.title, isChosen: option == priority, height: 44,
+                                   corner: Tokens.Radius.row) {
+                            withAnimation(Tokens.Motion.quick) { priority = option }
+                        }
+                    }
                 }
-                .pickerStyle(.segmented)
-                .tint(Tokens.Palette.accent)
+                .padding(.horizontal, -10)
+                .padding(.top, 6)
+                .padding(.bottom, -5)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Priority")
             }
 
-            SheetField(label: "Due") {
-                DatePicker("Due", selection: $deadline, in: Date.now...,
-                          displayedComponents: [.date, .hourAndMinute])
-                    .labelsHidden()
+            Field("Due") {
+                DateTimePills(date: $deadline, earliest: .now, height: 44)
+                    .padding(.top, 6)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Due")
             }
 
-            SheetField(label: "About how long") {
-                VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-                    Text("About \(hours, format: .number.precision(.fractionLength(1))) hours")
-                        .font(Tokens.Typography.body)
-                        .foregroundStyle(Tokens.Palette.ink)
-                    Slider(value: $hours, in: 0.5...20, step: 0.5)
-                        .tint(Tokens.Palette.accent)
-                }
-            }
+            HoursField(hours: $hours, range: 0.5...20, isAbout: true)
+        } foot: {
+            AlbusButton(title: "Plan it", isEnabled: canAdd, action: add)
         }
         // A component belongs to a subject. Leaving Paper 3 selected after the
         // student switches from Biology to History would send a code that
@@ -253,27 +217,16 @@ private struct NewSubjectSheet: View {
     private var canAdd: Bool { !name.trimmed.isEmpty }
 
     var body: some View {
-        AlbusSheetScaffold(
-            eyebrow: "New subject",
-            title: "What's it called?",
-            primaryTitle: "Add",
-            isPrimaryEnabled: canAdd,
-            primaryAction: submit,
-            onCancel: { dismiss() },
-            // A fixed height rather than .medium/.large: this is one field and
-            // a footnote, and giving it half the screen would be mostly empty
-            // paper background under the keyboard.
-            detents: [.height(340)]
-        ) {
-            SheetField(label: nil) {
-                TextField("e.g. History", text: $name)
+        // A fixed height rather than .medium/.large: this is one field, and
+        // giving it half the screen would be mostly empty paper under the
+        // keyboard.
+        AlbusSheet("What's it called?", close: .cross { dismiss() }, detents: [.height(340)]) {
+            Field {
+                FieldInput(label: "Subject", prompt: "e.g. History", text: $name)
                     .textInputAutocapitalization(.words)
             }
-
-            Text("Albus uses your subjects to organise tasks and suggest study tools.")
-                .font(Tokens.Typography.micro)
-                .foregroundStyle(Tokens.Palette.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
+        } foot: {
+            AlbusButton(title: "Add", isEnabled: canAdd, action: submit)
         }
     }
 

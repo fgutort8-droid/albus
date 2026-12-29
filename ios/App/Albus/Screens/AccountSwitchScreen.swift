@@ -21,42 +21,31 @@ struct AccountSwitchScreen: View {
     @State private var message: String?
 
     var body: some View {
-        ZStack {
-            BackgroundGradient()
-            VStack(alignment: .leading, spacing: Tokens.Spacing.l) {
-                Spacer()
-                Text("Tasks from another account")
-                    .font(Tokens.Typography.title)
-                    .foregroundStyle(Tokens.Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("The tasks, rubrics and markings on this phone were made with a different Albus account. To continue as \(who), they'll be removed from this phone. This can't be undone.")
-                    .font(Tokens.Typography.body)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("To keep them, go back and sign in with the account that made them.")
-                    .font(Tokens.Typography.body)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                if let message {
-                    ProblemLine(message: message)
-                }
-                PrimaryButton(title: isWorking ? "Working…" : "Remove them and continue",
-                              isEnabled: !isWorking) {
-                    Task { await remove() }
-                }
-                .accessibilityIdentifier("accountSwitch.remove")
-                Button("Go back") {
-                    Task { await goBack() }
-                }
-                .font(Tokens.Typography.label)
-                .foregroundStyle(Tokens.Palette.accent)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .disabled(isWorking)
-                .accessibilityIdentifier("accountSwitch.back")
+        WindowPage(WindowLook(tone: .amber, title: "Tasks from another account",
+                              figure: .albus(isWorried: message != nil))) {
+            (Text("The tasks, rubrics and markings on this phone were made with a different Albus account. To continue as \(who), they'll be removed from this phone. ")
+             + Text("This\u{00A0}can't\u{00A0}be\u{00A0}undone.").font(Tokens.TextStyle.bodyBold.font))
+                .style(.body)
+                .fixedSize(horizontal: false, vertical: true)
+                .box()
+            Text("To keep them, go back and sign in with the account that made them.")
+                .style(.body)
+                .fixedSize(horizontal: false, vertical: true)
+                .box()
+        }
+        .foregroundStyle(Tokens.Palette.ink)
+        .aboveFoot(message.map { ProblemBox(sentence: $0) })
+        .footBar {
+            AlbusButton(title: isWorking ? "Working…" : "Remove them and continue", kind: .red,
+                        isEnabled: !isWorking) {
+                Task { await remove() }
             }
-            .padding(Tokens.Spacing.xl)
+            .accessibilityIdentifier("accountSwitch.remove")
+            AlbusButton(title: "Go back", kind: .word, isEnabled: !isWorking) {
+                Task { await goBack() }
+            }
+            .padding(.top, 10)
+            .accessibilityIdentifier("accountSwitch.back")
         }
     }
 

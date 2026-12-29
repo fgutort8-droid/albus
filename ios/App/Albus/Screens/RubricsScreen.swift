@@ -22,39 +22,25 @@ struct RubricsScreen: View {
     @State private var showingPaywall = false
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Tokens.Spacing.l) {
-                header
-
-                if let syncFailure {
-                    ProblemLine(message: syncFailure)
+        WindowPage(window) {
+            IconTap(icon: .plus, label: "Add a rubric") { addRubric() }
+        } content: {
+            if let syncFailure {
+                ProblemBox(sentence: syncFailure)
+            }
+            ForEach(rubrics) { rubric in
+                Button { editing = RubricDraft(rubric) } label: {
+                    RowBox(rubric.name, line: rubric.summary, trailing: { RowArrow() })
                 }
-
-                if rubrics.isEmpty {
-                    EmptyState(
-                        title: "No rubrics yet",
-                        message: "Paste the marking criteria from an assignment sheet. "
-                               + "Albus can use it to shape your plan. Plus and Pro can estimate a mark for your "
-                               + "work against it.",
-                        actionTitle: "Add a rubric"
-                    ) { addRubric() }
-                } else {
-                    ForEach(rubrics) { rubric in
-                        Button { editing = RubricDraft(rubric) } label: {
-                            RubricCard(rubric: rubric)
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button("Duplicate") { duplicate(rubric) }
-                            Button("Delete", role: .destructive) { deleting = rubric }
-                        }
-                    }
+                .buttonStyle(PressStyle())
+                .contentShape(.contextMenuPreview,
+                              RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
+                .contextMenu {
+                    Button("Duplicate") { duplicate(rubric) }
+                    Button("Delete", role: .destructive) { deleting = rubric }
                 }
             }
-            .padding(.horizontal, Tokens.Spacing.xl)
-            .padding(.bottom, Tokens.Spacing.xl)
         }
-        .scrollContentBackground(.hidden)
         .sheet(item: $editing) { draft in
             RubricEditorSheet(draft: draft) { saved in
                 commit(saved)
@@ -64,18 +50,30 @@ struct RubricsScreen: View {
             showingPaywall = true
         }
         .sheet(isPresented: $showingPaywall) { PaywallScreen() }
-        .confirmationDialog(
-            deleting.map { "Delete \($0.name)?" } ?? "",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Delete", role: .destructive) { if let deleting { remove(deleting) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            // Deleting a rubric must never delete the student's work. The model
-            // relationship nullifies rather than cascades; this says so.
-            Text(deleting.map(deleteWarning) ?? "")
+        // Deleting a rubric must never delete the student's work. The model
+        // relationship nullifies rather than cascades; this says so.
+        .question(deleting.map { "Delete \($0.name)?" } ?? "",
+                  message: deleting.map(deleteWarning) ?? "",
+                  isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                  choices: [
+                      DialogChoice(title: "Delete", kind: .red) { [deleting] in
+                          if let deleting { remove(deleting) }
+                      },
+                      .cancel()
+                  ])
+    }
+
+    /// The tab's name and nothing above it. With no rubrics saved, the window
+    /// says what one is for.
+    private var window: WindowLook {
+        guard rubrics.isEmpty else {
+            return WindowLook(top: .title("Rubrics"), bottomSpace: 20, keepsTrailing: true)
         }
+        return WindowLook(top: .greeting("Rubrics"), title: "No rubrics yet",
+                          line: "Paste the marking criteria from an assignment sheet. Albus can use it to shape your plan.",
+                          figure: .albus(), bottomSpace: 46,
+                          button: AlbusButton(title: "Add a rubric", kind: .white, hugs: true) { addRubric() },
+                          keepsTrailing: true)
     }
 
     private func deleteWarning(_ rubric: Rubric) -> String {
@@ -84,30 +82,6 @@ struct RubricsScreen: View {
         return used == 1
             ? "One assignment uses this rubric. The assignment is kept — it no longer has this rubric attached."
             : "\(used) assignments use this rubric. They're kept — they no longer have this rubric attached."
-    }
-
-    /// The title and nothing above it, like every other tab. With no rubrics
-    /// saved the line under it goes too: the empty state below already says
-    /// what a rubric is for, at more length and in the right place.
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Rubrics")
-                    .font(Tokens.Typography.displayLarge)
-                    .tracking(Tokens.Tracking.display)
-                    .foregroundStyle(Tokens.Palette.ink)
-                Spacer()
-                IconButton(systemImage: "plus", isFilled: true,
-                           accessibilityLabel: "Add a rubric") { addRubric() }
-            }
-
-            if !rubrics.isEmpty {
-                Text("\(rubrics.count) saved. Pick one when you add an assignment.")
-                    .font(Tokens.Typography.caption)
-                    .foregroundStyle(Tokens.Palette.inkSecondary)
-            }
-        }
-        .padding(.top, Tokens.Spacing.s)
     }
 
     // MARK: - Writes
@@ -144,47 +118,5 @@ struct RubricsScreen: View {
     private func remove(_ rubric: Rubric) {
         RubricWriter.delete(rubric, context: context, onFailure: { syncFailure = $0 })
         deleting = nil
-    }
-}
-
-private struct RubricCard: View {
-    let rubric: Rubric
-
-    var body: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
-                HStack(alignment: .top) {
-                    Text(rubric.name)
-                        .font(Tokens.Typography.cardTitle)
-                        .foregroundStyle(Tokens.Palette.ink)
-                        .multilineTextAlignment(.leading)
-                    Spacer(minLength: Tokens.Spacing.s)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                }
-
-                HStack(spacing: Tokens.Spacing.xs) {
-                    Text(rubric.summary)
-                        .font(Tokens.Typography.caption)
-                        .foregroundStyle(Tokens.Palette.inkSecondary)
-                    if !rubric.assignments.isEmpty {
-                        MetaDot()
-                        Text(rubric.assignments.count == 1
-                             ? "1 assignment" : "\(rubric.assignments.count) assignments")
-                            .font(Tokens.Typography.caption)
-                            .foregroundStyle(Tokens.Palette.inkSecondary)
-                    }
-                }
-
-                if !rubric.sortedItems.isEmpty {
-                    Text(rubric.sortedItems.map(\.displayName).joined(separator: " · "))
-                        .font(Tokens.Typography.micro)
-                        .foregroundStyle(Tokens.Palette.inkMuted)
-                        .lineLimit(2)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
     }
 }
