@@ -34,40 +34,30 @@ struct SignInScreen: View {
     var body: some View {
         GeometryReader { page in
             let whole = page.size.height + page.safeAreaInsets.top + page.safeAreaInsets.bottom
-            ScrollView {
-                VStack(spacing: 0) {
-                    window.frame(height: whole * (savingAccount ? 0.517 : 0.549) - page.safeAreaInsets.top)
-                    VStack(spacing: Tokens.Space.betweenBoxes) {
-                        if let message {
-                            ProblemBox(sentence: message)
+            VStack(spacing: 0) {
+                // On a small phone, or with a problem showing, this part
+                // scrolls instead of pushing its words together.
+                ScrollView {
+                    VStack(spacing: 0) {
+                        window.frame(height: whole * windowShare(of: whole) - page.safeAreaInsets.top)
+                        VStack(spacing: Tokens.Space.betweenBoxes) {
+                            if let message {
+                                ProblemBox(sentence: message)
+                            }
+                            appleButton
                         }
-                        appleButton
+                        .padding(.horizontal, Tokens.Space.edge)
+                        .padding(.top, isTight(whole) ? 6 : savingAccount ? 14 : 20)
+                        .padding(.bottom, 16)
                     }
-                    .padding(.horizontal, Tokens.Space.edge)
-                    .padding(.top, savingAccount ? 14 : 20)
-
-                    Spacer(minLength: 24)
-
-                    // Shown whichever way the student signs in, saving an old
-                    // account included: the first count follows the sign-in.
-                    VStack(alignment: .leading, spacing: 9) {
-                        Balanced { Text(Self.analyticsNotice).fixedSize(horizontal: false, vertical: true) }
-                        if !savingAccount { agreementFootnote }
-                    }
-                    .style(.label)
-                    .foregroundStyle(Tokens.Palette.grey)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Tokens.Space.words)
-                    .padding(.bottom, page.safeAreaInsets.bottom == 0 ? 20 : 4)
                 }
-                // On a small phone, or with a problem showing, the page scrolls
-                // instead of pushing its words together.
-                .frame(minHeight: page.size.height)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .overlay(alignment: .top) {
-                Color.clear.frame(height: 0.5)
-                    .background(Tokens.Palette.violet, ignoresSafeAreaEdges: .top)
+                .scrollBounceBehavior(.basedOnSize)
+                .overlay(alignment: .top) {
+                    Color.clear.frame(height: 0.5)
+                        .background(Tokens.Palette.violet, ignoresSafeAreaEdges: .top)
+                }
+
+                notice.padding(.bottom, page.safeAreaInsets.bottom == 0 ? 20 : 4)
             }
         }
         .background(Tokens.Palette.page.ignoresSafeArea())
@@ -88,6 +78,32 @@ struct SignInScreen: View {
     }
 
     // MARK: - Pieces
+
+    /// A problem on a small phone. It gets some of the window's room, or the
+    /// button it talks about would be out of sight.
+    private func isTight(_ whole: CGFloat) -> Bool { message != nil && whole < 700 }
+
+    /// How much of the page the window takes.
+    private func windowShare(of whole: CGFloat) -> CGFloat {
+        if savingAccount { return 0.517 }
+        return isTight(whole) ? 0.46 : 0.549
+    }
+
+    /// Shown whichever way the student signs in, saving an old account
+    /// included: the first count follows the sign-in. Never inside the part
+    /// that scrolls, because this screen reports it as shown.
+    private var notice: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Balanced { Text(Self.analyticsNotice).fixedSize(horizontal: false, vertical: true) }
+            if !savingAccount { agreementFootnote }
+        }
+        .style(.label)
+        .foregroundStyle(Tokens.Palette.grey)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Tokens.Space.words)
+        .padding(.top, 8)
+        .fixedSize(horizontal: false, vertical: true)
+    }
 
     /// The phone's session could not be restored, and it holds an account's
     /// tasks. That student did not choose to leave, so the screen says what

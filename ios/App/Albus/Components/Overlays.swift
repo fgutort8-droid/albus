@@ -119,14 +119,13 @@ extension View {
     func question(_ title: String, message: String, isPresented: Binding<Bool>,
                   choices: [DialogChoice]) -> some View {
         modifier(OverlayCover(isPresented: isPresented, dim: Tokens.Palette.dim) { isShown, close in
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                QuestionBox(title: title, message: message, choices: choices, close: close)
-                    .offset(y: isShown ? 0 : 40)
-                    .opacity(isShown ? 1 : 0)
-            }
-            .padding(.horizontal, Tokens.Space.edge)
-            .padding(.bottom, 24)
+            QuestionBox(title: title, message: message, choices: choices, close: close)
+                .offset(y: isShown ? 0 : 40)
+                .opacity(isShown ? 1 : 0)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.horizontal, Tokens.Space.edge)
+                .padding(.top, 70)
+                .padding(.bottom, 24)
         })
     }
 }
@@ -139,16 +138,12 @@ private struct QuestionBox: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Balanced { Text(title).style(.section) }
-                    .foregroundStyle(Tokens.Palette.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Balanced { Text(message).style(.body) }
-                    .foregroundStyle(Tokens.Palette.grey)
+            // A question can quote a name of any length; its answers must stay
+            // on the screen, so then the words scroll.
+            ViewThatFits(in: .vertical) {
+                words
+                ScrollView { words }
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
             .padding(.bottom, 20)
 
             VStack(spacing: 10) {
@@ -163,6 +158,19 @@ private struct QuestionBox: View {
         .padding(.bottom, 18)
         .background(Tokens.Palette.box,
                     in: RoundedRectangle(cornerRadius: Tokens.Radius.dialog, style: .continuous))
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Balanced { Text(title).style(.section) }
+                .foregroundStyle(Tokens.Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            Balanced { Text(message).style(.body) }
+                .foregroundStyle(Tokens.Palette.grey)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
     }
 }
 
@@ -338,6 +346,8 @@ private struct MenuRowView: View {
                 Text(row.title)
                     .style(row.isChosen ? .bodyBold : row.isDestructive ? .bodyStrong : .body)
                     .lineLimit(1)
+                    // Rubrics are often named alike and differ at the end.
+                    .truncationMode(.middle)
                 Spacer(minLength: 0)
                 if row.isChosen { Icon.check.image(18) }
             }

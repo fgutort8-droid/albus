@@ -61,7 +61,6 @@ extension View {
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(Tokens.Radius.sheet)
             .presentationDetents(detents)
-            .statusBar(isLight: true)
     }
 }
 

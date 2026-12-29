@@ -76,7 +76,7 @@ struct AppShell: View {
                 }
             }
 
-            VStack(spacing: 14) {
+            VStack(spacing: Tokens.Space.betweenBoxes) {
                 // A marking finished while the student was elsewhere in the
                 // app. The grader screen, when it is open, shows the result
                 // itself. Just above the tab bar, where it covers no back

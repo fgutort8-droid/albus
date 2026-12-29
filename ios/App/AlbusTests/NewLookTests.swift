@@ -154,6 +154,20 @@ struct NewLookTests {
         try await waitFor(false)
     }
 
+    /// Focus Mode stays open for an hour, so its moon breathes only while the
+    /// timer runs, and never twice over when the page is drawn again.
+    @Test("the moon breathes while the timer runs, and stops when it does")
+    func moonBreathes() {
+        let moon = MoonView()
+        #expect(!moon.isBreathing)
+        moon.set(breathes: true, settlesAtOnce: false)
+        #expect(moon.isBreathing)
+        moon.set(breathes: true, settlesAtOnce: false)
+        #expect(moon.isBreathing)
+        moon.set(breathes: false, settlesAtOnce: false)
+        #expect(!moon.isBreathing)
+    }
+
     /// The same mistake anywhere else would freeze whatever makes it.
     @Test("no view reads the window's insets or the screen while it is drawn")
     func nothingReadsTheWindow() throws {

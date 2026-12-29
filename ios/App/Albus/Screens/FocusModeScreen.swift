@@ -130,13 +130,13 @@ struct FocusModeScreen: View {
 
     private var countdown: some View {
         VStack(spacing: 0) {
+            // The digits change without rolling: rolling them every second took
+            // a quarter of a processor core for as long as the timer ran.
             Text(timeString(session.remainingSeconds))
                 .style(.figure(92))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .foregroundStyle(.white)
-                .contentTransition(.numericText(countsDown: true))
-                .animation(.default, value: session.remainingSeconds)
 
             Balanced {
                 Text(statusLine)
@@ -220,39 +220,88 @@ struct FocusModeScreen: View {
 /// The moon behind Albus. It breathes slowly while the timer runs, so the
 /// screen feels alive without asking for attention.
 ///
-/// Paused, it settles and holds still. It used to keep breathing: the repeat
-/// started once, on appear, and nothing ended it. And it never breathes for a
-/// student who asked the system for less motion.
+/// Paused, it settles and holds still. And it never breathes for a student who
+/// asked the system for less motion.
+///
+/// The system draws the breath, not the app. This page stays open for an hour,
+/// and as a SwiftUI animation it kept 6% of a processor core at work for all of
+/// it, against less than 1% now (measured in the simulator).
 private struct Moon: View {
     let isActive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var expanded = false
 
     var body: some View {
-        Circle()
-            .fill(Tokens.Palette.nightLight)
-            .frame(width: 360, height: 360)
-            .scaleEffect(expanded ? 1.05 : 1)
-            // Half of it stands above the ledge, also where the window is
-            // lower than the moon.
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .bottom)
-            .offset(y: 180)
-            .mask { Rectangle().padding(.top, -400).padding(.horizontal, -40) }
-            .onAppear(perform: breathe)
-            .onChange(of: isActive) { _, _ in breathe() }
-            .onChange(of: reduceMotion) { _, _ in breathe() }
+        MoonShape(breathes: isActive && !reduceMotion, settlesAtOnce: reduceMotion)
+            // Room for the part above the words where the window is lower than
+            // the moon. Below, the ledge cuts it in half.
+            .padding(.top, -400)
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
+}
 
-    private func breathe() {
-        if isActive && !reduceMotion {
-            withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) {
-                expanded = true
-            }
+private struct MoonShape: UIViewRepresentable {
+    let breathes: Bool
+    let settlesAtOnce: Bool
+
+    func makeUIView(context: Context) -> MoonView { MoonView() }
+    func updateUIView(_ view: MoonView, context: Context) {
+        view.set(breathes: breathes, settlesAtOnce: settlesAtOnce)
+    }
+}
+
+final class MoonView: UIView {
+    private static let size: CGFloat = 360
+    private static let breath = "breath"
+    private let moon = CALayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        moon.bounds = CGRect(x: 0, y: 0, width: Self.size, height: Self.size)
+        moon.cornerRadius = Self.size / 2
+        moon.backgroundColor = UIColor(Tokens.Palette.nightLight).cgColor
+        layer.addSublayer(moon)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Not from a storyboard") }
+
+    var isBreathing: Bool { moon.animation(forKey: Self.breath) != nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        moon.position = CGPoint(x: bounds.midX, y: bounds.maxY)
+        CATransaction.commit()
+    }
+
+    func set(breathes: Bool, settlesAtOnce: Bool) {
+        guard breathes != isBreathing else { return }
+        if breathes {
+            let breath = CABasicAnimation(keyPath: "transform.scale")
+            breath.fromValue = 1
+            breath.toValue = 1.05
+            breath.duration = 4
+            breath.autoreverses = true
+            breath.repeatCount = .infinity
+            breath.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            // It moves two points a second: more frames would only cost battery.
+            breath.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 30)
+            // Still breathing after a visit to another app.
+            breath.isRemovedOnCompletion = false
+            moon.add(breath, forKey: Self.breath)
         } else {
-            // A new animation on the same value takes over from the repeating
-            // one, which is what ends it.
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.6)) { expanded = false }
+            let now = moon.presentation()?.value(forKeyPath: "transform.scale")
+            moon.removeAnimation(forKey: Self.breath)
+            guard !settlesAtOnce, let now else { return }
+            let settle = CABasicAnimation(keyPath: "transform.scale")
+            settle.fromValue = now
+            settle.toValue = 1
+            settle.duration = 0.6
+            settle.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            moon.add(settle, forKey: "settle")
         }
     }
 }

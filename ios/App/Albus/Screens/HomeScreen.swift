@@ -201,37 +201,40 @@ struct HomeScreen: View {
             if visible.isEmpty {
                 emptyState
             } else {
-                ForEach(Group.allCases, id: \.self) { section in
-                    if let items = grouped[section], !items.isEmpty {
-                        // A filter names its own list, and an overdue task says
-                        // so itself: a heading would only repeat it.
-                        if filter == .all, let heading = section.heading {
-                            SectionTitle(heading)
-                        }
-                        ForEach(items) { assignment in
-                            NavigationLink {
-                                Screen { TaskDetailScreen(assignment: assignment) }
-                            } label: {
-                                AssignmentCard(assignment: assignment, now: now,
-                                               isRefining: coordinator.isRefining(assignment),
-                                               localPlan: coordinator.localPlanReason(for: assignment),
-                                               seePlus: { showingPaywall = true })
+                // Lazy, so a long list costs only the cards on the screen.
+                LazyVStack(alignment: .leading, spacing: Tokens.Space.betweenBoxes) {
+                    ForEach(Group.allCases, id: \.self) { section in
+                        if let items = grouped[section], !items.isEmpty {
+                            // A filter names its own list, and an overdue task says
+                            // so itself: a heading would only repeat it.
+                            if filter == .all, let heading = section.heading {
+                                SectionTitle(heading)
                             }
-                            .buttonStyle(PressStyle())
-                            // The window shows the same title, so "the element
-                            // labelled <title>" is genuinely ambiguous on this
-                            // screen — and the two do different things. A UI
-                            // test that picks the wrong one lands in Focus Mode
-                            // and reports that the plan is missing.
-                            .accessibilityIdentifier("assignmentCard")
-                            // Long-press rather than swipe: this is a stack of
-                            // boxes, not a List, so there is no swipe
-                            // affordance to hang it off.
-                            .contentShape(.contextMenuPreview,
-                                          RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
-                            .contextMenu {
-                                Button("Delete assignment", systemImage: "trash", role: .destructive) {
-                                    confirmingDelete = assignment
+                            ForEach(items) { assignment in
+                                NavigationLink {
+                                    Screen { TaskDetailScreen(assignment: assignment) }
+                                } label: {
+                                    AssignmentCard(assignment: assignment, now: now,
+                                                   isRefining: coordinator.isRefining(assignment),
+                                                   localPlan: coordinator.localPlanReason(for: assignment),
+                                                   seePlus: { showingPaywall = true })
+                                }
+                                .buttonStyle(PressStyle())
+                                // The window shows the same title, so "the element
+                                // labelled <title>" is genuinely ambiguous on this
+                                // screen — and the two do different things. A UI
+                                // test that picks the wrong one lands in Focus Mode
+                                // and reports that the plan is missing.
+                                .accessibilityIdentifier("assignmentCard")
+                                // Long-press rather than swipe: this is a stack of
+                                // boxes, not a List, so there is no swipe
+                                // affordance to hang it off.
+                                .contentShape(.contextMenuPreview,
+                                              RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
+                                .contextMenu {
+                                    Button("Delete assignment", systemImage: "trash", role: .destructive) {
+                                        confirmingDelete = assignment
+                                    }
                                 }
                             }
                         }

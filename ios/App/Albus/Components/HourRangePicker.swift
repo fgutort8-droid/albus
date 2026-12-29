@@ -66,7 +66,8 @@ struct HourRangePicker: View {
                 }
             }
         }
-        .accessibilityElement(children: .ignore)
+        // Combined, not ignored: the button inside is what a double tap opens.
+        .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title) \(value)")
         .accessibilityAddTraits(.isButton)
         .frame(maxWidth: .infinity)

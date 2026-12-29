@@ -184,7 +184,8 @@ struct MenuField<Value: Hashable>: View {
             }
             .multilineTextAlignment(.leading)
         }
-        .accessibilityElement(children: .ignore)
+        // Combined, not ignored: the button inside is what a double tap opens.
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(label)
         .accessibilityValue([chosen, hint].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Opens a list")

@@ -9,21 +9,27 @@ import UIKit
 // asks the frontmost full-screen window.
 
 extension View {
-    /// White clock and battery while this is on screen.
-    func statusBar(isLight: Bool, isHidden: Bool = false) -> some View {
+    /// White clock and battery while this is on screen, or dark ones. Without
+    /// an answer the page behind keeps deciding: a sheet's own top is below
+    /// the clock.
+    func statusBar(isLight: Bool?, isHidden: Bool = false) -> some View {
         modifier(StatusBarModifier(isLight: isLight, isHidden: isHidden))
     }
 }
 
 private struct StatusBarModifier: ViewModifier {
-    let isLight: Bool
+    let isLight: Bool?
     let isHidden: Bool
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content
-            .onAppear { StatusBar.shared.ask(id, isLight: isLight, isHidden: isHidden) }
-            .onChange(of: isLight) { _, now in StatusBar.shared.update(id, isLight: now, isHidden: isHidden) }
+            .onAppear {
+                if let isLight { StatusBar.shared.ask(id, isLight: isLight, isHidden: isHidden) }
+            }
+            .onChange(of: isLight) { _, now in
+                if let now { StatusBar.shared.update(id, isLight: now, isHidden: isHidden) }
+            }
             .onDisappear { StatusBar.shared.release(id) }
     }
 }

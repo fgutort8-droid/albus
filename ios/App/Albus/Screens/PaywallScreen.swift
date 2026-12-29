@@ -136,7 +136,7 @@ struct PaywallScreen: View {
         ScrollView {
             VStack(spacing: 0) {
                 window
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Tokens.Space.betweenBoxes) {
                     // **The picker comes before the detail.**
                     //
                     // With three plans the choice *is* the content: below the
@@ -206,6 +206,7 @@ struct PaywallScreen: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Skip the introduction")
+        .accessibilityAction { finishIntro() }
     }
 
     private func runIntro() async {
@@ -234,6 +235,7 @@ struct PaywallScreen: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel("Replay the introduction")
+            .accessibilityAction { runID += 1 }
             .overlay(alignment: .topLeading) {
                 (Text("Albus plans.\n") + Text("You").foregroundStyle(Tokens.Palette.nightAccent) + Text(" progress."))
                     .style(.big(34))

@@ -199,10 +199,10 @@ struct OnboardingFlow: View {
     // MARK: - 4. Meet Albus
 
     private var meetAlbusStep: some View {
-        VioletPage(window: BigWindow(
-            title: preferences.firstName.isEmpty
-                ? "Your plan is ready"
-                : "Hey \(preferences.firstName),\nyour plan is ready",
+        // A pasted name can be any length, and this title has a fixed window.
+        let greets = !preferences.firstName.isEmpty && preferences.firstName.count <= 20
+        return VioletPage(window: BigWindow(
+            title: greets ? "Hey \(preferences.firstName),\nyour plan is ready" : "Your plan is ready",
             line: "Add anything else you need to plan with the + button.",
             figure: 248, bloom: bloom)) {
             AlbusButton(title: "Show me", kind: .white) {

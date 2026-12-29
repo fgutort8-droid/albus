@@ -28,16 +28,19 @@ struct RubricsScreen: View {
             if let syncFailure {
                 ProblemBox(sentence: syncFailure)
             }
-            ForEach(rubrics) { rubric in
-                Button { editing = RubricDraft(rubric) } label: {
-                    RowBox(rubric.name, line: rubric.summary, trailing: { RowArrow() })
-                }
-                .buttonStyle(PressStyle())
-                .contentShape(.contextMenuPreview,
-                              RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
-                .contextMenu {
-                    Button("Duplicate") { duplicate(rubric) }
-                    Button("Delete", role: .destructive) { deleting = rubric }
+            // Lazy, so a long list costs only the rows on the screen.
+            LazyVStack(alignment: .leading, spacing: Tokens.Space.betweenBoxes) {
+                ForEach(rubrics) { rubric in
+                    Button { editing = RubricDraft(rubric) } label: {
+                        RowBox(rubric.name, line: rubric.summary, trailing: { RowArrow() })
+                    }
+                    .buttonStyle(PressStyle())
+                    .contentShape(.contextMenuPreview,
+                                  RoundedRectangle(cornerRadius: Tokens.Radius.box, style: .continuous))
+                    .contextMenu {
+                        Button("Duplicate") { duplicate(rubric) }
+                        Button("Delete", role: .destructive) { deleting = rubric }
+                    }
                 }
             }
         }

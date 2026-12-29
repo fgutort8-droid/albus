@@ -66,6 +66,12 @@ public enum Tokens {
         /// A leaf whose step is still to do.
         public static let leafFaint = Color(hex: 0xE3DACB)
 
+        /// A pot whose task has no subject, and its rim.
+        public static let pot = Color(hex: 0xCFC6B6)
+        public static let potRim = Color(hex: 0xBDB3A1)
+        /// Behind Albus in a notification's picture.
+        public static let picture = Color(hex: 0xE8DFFD)
+
         /// Focus Mode, the plans page and the moment a plan is switched on.
         public static let night = Color(hex: 0x2A1657)
         /// One word picked out of a title on night.

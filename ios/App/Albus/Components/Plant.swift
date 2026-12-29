@@ -29,7 +29,7 @@ struct Plant: View {
     }
 
     private var pot: (main: Color, rim: Color) {
-        guard let subject else { return (Color(hex: 0xCFC6B6), Color(hex: 0xBDB3A1)) }
+        guard let subject else { return (Tokens.Palette.pot, Tokens.Palette.potRim) }
         return (subject.color, subject.rim)
     }
 

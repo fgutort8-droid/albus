@@ -149,7 +149,7 @@ struct WindowPage<Trailing: View, Extra: View, Content: View>: View {
         }
         .overlay(alignment: .top) { fold }
         .background(Tokens.Palette.page.ignoresSafeArea())
-        .windowBar(isLight: look.isInSheet || look.tone.isDark)
+        .windowBar(isLight: look.isInSheet ? nil : look.tone.isDark)
     }
 
     /// The part that stays. Unfolded it is only the strip behind the clock, in
@@ -169,7 +169,7 @@ struct WindowPage<Trailing: View, Extra: View, Content: View>: View {
 extension View {
     /// What every page with a window needs from the system: no bar of its own,
     /// a swipe that still goes back, and a clock that can be read.
-    func windowBar(isLight: Bool) -> some View {
+    func windowBar(isLight: Bool?) -> some View {
         statusBar(isLight: isLight)
             .toolbar(.hidden, for: .navigationBar)
             .navigationBarBackButtonHidden()
@@ -371,6 +371,7 @@ struct WindowHeader<Trailing: View, Extra: View>: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tap.label)
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default, tap.action)
         } else {
             figureView(figure).accessibilityHidden(true)
         }

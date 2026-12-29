@@ -71,7 +71,7 @@ struct BigAlbus<Figure: View>: View {
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            ForEach([1, 0.85, 0.7, 0.55, 0.4], id: \.self) { share in
+            ForEach([1, 0.85, 0.7, 0.55, 0.4, 0.3], id: \.self) { share in
                 albus(width * share).padding(.top, 14)
             }
         }

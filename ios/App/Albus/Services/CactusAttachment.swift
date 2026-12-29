@@ -39,7 +39,7 @@ final class CactusAttachment {
 
         fileprivate var fill: Color {
             switch self {
-            case .violet: Color(hex: 0xE8DFFD)
+            case .violet: Tokens.Palette.picture
             case .amber: Tokens.Palette.amber
             case .night: Tokens.Palette.night
             }
