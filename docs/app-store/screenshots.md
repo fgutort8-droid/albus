@@ -1,21 +1,22 @@
 # Screenshots
 
-**All of these show the look before the redesign of 29 December 2026**, the four
-subscription review screenshots included. Take them again from the first build
-with the new look, before submitting it.
+Written 16 November 2026, updated 30 December. **Everything here shows the new
+look** (`aee3d81`, #87, the code in build 1.0 (11)):
 
-Written 16 November 2026, updated 7 December. **Listing screenshots exist**
-in `Albus AI/3 App Store/Listing screenshots/`: Home, an opened rubric, the
-focus timer and an optional month view (the `Build 4 (6 Dec)` folder holds
-the retakes from build 4), plus the marking result, `4-marking.png`, taken
-on 7 December (see below). The four subscription review screenshots are in
-`Albus AI/3 App Store/Review screenshots/Build 6 (7 Dec)/`, taken the same
-day. The two September files beside them are out of date.
+- **The four listing pictures** are in `Albus AI/2 Design/App Store screenshots
+  (29 Dec, new look)/`, in both sizes, and on the listing since 29 December. The
+  `how-they-were-made` folder there has the plain captures, the frame and the
+  sample work.
+- **The four subscription review screenshots** are in `Albus AI/3 App
+  Store/Review screenshots/Build 11 (30 Dec)/`, and on the four subscriptions
+  since 30 December.
+
+The older sets beside them (28 December, `Listing screenshots/` and `Build 6
+(7 Dec)`) show the look before the redesign. Do not upload them.
 
 Take the final set from the build that will be submitted, after every wording
 or label change has merged. A screenshot taken earlier can show text the app no
-longer has. `Listing screenshots/how-they-were-made/` has the script that
-retakes them in a few minutes.
+longer has.
 
 **What changed on 30 November.**
 
@@ -54,17 +55,17 @@ sips -g pixelWidth -g pixelHeight -g hasAlpha upload-1-home.png
 
 ## The set, in order
 
-Five screenshots, or four without the month. The caption is optional text to
-put above the app's screen if a designed frame is used; each one is true of the
-app as it is. With no frame, upload the plain captures in the same order.
+Four pictures are on the listing. The month is an optional fifth and was not
+taken again in the new look. The caption stands above the phone in the frame;
+each one is true of the app as it is.
 
 | # | Screen | File | What must be on it | Caption |
 | --- | --- | --- | --- | --- |
-| 1 | Home | `1-home.png` (taken) | Three or four tasks in different subjects, today's session | `Your deadlines, planned into your week` |
-| 2 | Rubrics tab, with a rubric opened | `2-rubric.png` (taken) | A rubric with four criteria | `Plans that follow your mark scheme` |
-| 3 | Focus timer (FocusModeScreen) | `3-focus.png` (taken) | A step running | `One step at a time` |
-| 4 | Marking result (GradeResultView) | `4-marking.png` (taken 7 Dec) | A real result from a sandbox marking: estimated mark, criteria, what to improve | `Feedback on your work, on Plus and Pro` |
-| 5 | Month calendar (MonthCalendarScreen), optional | `optional-month.png` (taken) | Deadlines and study days across the month | `See the whole month at a glance` |
+| 1 | Home | `1-plan.png` (taken 29 Dec) | Three or four tasks in different subjects, today's session | `Your deadlines, planned into your week` |
+| 2 | Rubrics tab, with a rubric opened | `2-rubric.png` (taken 29 Dec) | A rubric with four criteria | `Plans that follow your mark scheme` |
+| 3 | Focus timer (FocusModeScreen) | `3-focus.png` (taken 29 Dec) | A step running | `One step at a time` |
+| 4 | Marking result (GradeResultView) | `4-marking.png` (taken 29 Dec) | A real result from a sandbox marking: estimated mark, what to change | `Feedback on your work`, and under it `With Plus and Pro` |
+| 5 | Month calendar (MonthCalendarScreen), optional | `optional-month.png` (old look) | Deadlines and study days across the month | `See the whole month at a glance` |
 
 Why these and not others:
 
@@ -74,11 +75,11 @@ Why these and not others:
   words.
 - **Not the paywall, the sign-in screen or Settings.** They show nothing a
   student would choose the app for.
-- **Screenshot 4 says "on Plus and Pro"**, because marking is paid and the
-  screenshot must not suggest it is free. It needs a genuine result: a
-  sandbox purchase on a TestFlight build, then one marking. Never a made-up
-  score, and never one written by hand into the app. If no real result is
-  available in time, leave it out and upload the rest.
+- **Screenshot 4 says "With Plus and Pro"**, because marking is paid and the
+  screenshot must not suggest it is free. The mark and every word on it must
+  come from a real marking: never a made-up score or comment. A real result may
+  be copied word for word into a throwaway build to show it in a newer look (see
+  below). If no real result is available, leave it out and upload the rest.
 
 ## Content to type in
 
@@ -126,36 +127,30 @@ by AI.
 
 ## Screenshot 4 and the subscription review screenshots
 
-Both were taken on 7 December 2026, after build 1.0 (6) was uploaded from
-`main` at `2fa6c26`. Build 1.0 (7) (`9864782`, #81) changes only the sign-in
-screen and Settings, and build 1.0 (8) only the study tools, on the Tools tab
-and under a task's steps. No screenshot shows any of those, so all of them still
-match.
+Taken from `main` at `aee3d81`, the code in build 1.0 (11): screenshot 4 on 29
+December 2026, the review screenshots on 30 December.
 
-**Screenshot 4** is a real marking made on the owner's iPhone on build 6 and
-saved as `4-marking.png` (1320 × 2868, no transparency). It shows 7/16: an
-essay about the First World War, marked against a theatre rubric, so the card
-says the work answers a different assignment. The owner chose to keep it. To
-replace it, mark an essay against a rubric it matches. Nothing on the picture
-was changed; only its format. The phone's capture was 1170 × 2532 with
-transparent screen corners, so the corners were filled from their neighbours,
-the picture was scaled by 1.1327 and trimmed by 5 pixels across, and it was
-saved as an opaque sRGB PNG (`how-they-were-made/fit.swift` in the listing
-folder does this). It is a little softer than the simulator captures, and its
-status bar shows the real time and battery, not a full battery. The sign-in
-sheet would not work in the simulator (Apple's sheet said there was no
-network while the Mac was online), so the simulator could not make a real
-marking.
+**Screenshot 4** shows a real marking, made on the owner's iPhone on build 6 on
+7 December: 7/16, an essay about the First World War marked against a theatre
+rubric, so the card says the work answers a different assignment. The owner
+chose to keep it. To replace it, mark an essay against a rubric it matches.
+
+The simulator cannot sign in, so it cannot make a real marking. With the owner's
+agreement, the mark and the words were copied one for one from the phone's own
+screenshot of 7 December into a throwaway build, and the marking page was
+captured there. That screenshot cut off the reason for the second change, so
+nothing was written in its place; on this picture it lies below the screen's
+edge. The seed is `StoreSeed.swift` in `how-they-were-made`. Never commit it.
 
 **The four review screenshots** (`plus-monthly`, `plus-yearly`, `pro-monthly`,
 `pro-yearly`, each 1320 × 2868) came from the simulator, and they show the
 App Store's own prices. The debug switch `-albus.debug.assumeSignedIn` makes
 `PurchaseConfig.apiKey` return nil, so the plans screen then shows only
 placeholder monthly prices and no Yearly choice. To get real prices, use a
-throwaway debug worktree of the final commit and do not commit anything from
-it:
+throwaway debug copy of the final commit and do not commit anything from it:
 
-1. Remove the `-albus.debug.assumeSignedIn` clause from
+1. Export the final commit to a scratch folder (`git archive`). Remove the
+   `-albus.debug.assumeSignedIn` clause from
    `PurchaseConfig.apiKey(info:arguments:isDebug:)`.
 2. Build for the iPhone 17 Pro Max simulator with the production RevenueCat
    key (read from a previous archive's `Info.plist`, never printed) as
@@ -169,5 +164,7 @@ it:
 This fetches prices only and buys nothing, but it leaves a test customer in
 RevenueCat (app user ID `00000000-0000-0000-0000-000000000001`). The prices
 are US dollars because the simulator's store is the US one: Plus $8.99 a
-month or $89.99 a year, Pro $14.99 or $149.99, Yearly "Save 16%". Delete the
-worktree afterwards.
+month or $89.99 a year, Pro $14.99 or $149.99, Yearly "Save 16%". Prices only
+load under the app's real bundle ID, so use a new, temporary simulator to leave
+the app on the usual one alone. Delete that simulator, the copy and its key
+afterwards.

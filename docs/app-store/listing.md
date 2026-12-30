@@ -35,9 +35,9 @@ counted, not estimated.
 | Marketing URL (optional) | `https://albus-app.netlify.app/` | |
 | Licence agreement | Apple's standard one. Do not upload a custom one: the app and the terms page both say Apple's standard licence applies (`AppLinks.swift`, `website/terms/index.html`). | |
 
-The website was last published on 7 December 2026. The privacy policy here is
-dated 28 December and the terms 27 December, so publish it again before
-submitting, and after any later change to `website/`.
+The website was last published on 29 December 2026, from `main` at `aee3d81`
+(#87), and matches `website/` there. Publish it again after any later change to
+`website/`.
 
 ## Promotional text
 
@@ -169,15 +169,15 @@ replaces the wording in the owner's steps of September, which said "Unlimited
 AI plans".
 
 Each product needs a review screenshot: a capture of the paywall with that
-plan's card selected. Taken on 7 December 2026 from `main` at `2fa6c26` (the
-code in build 1.0 (6); builds 1.0 (7) and (8) do not change the plans screen) and saved in
-`Albus AI/3 App Store/Review screenshots/Build 6 (7 Dec)/` as `plus-monthly.png`,
+plan's card selected. Taken on 30 December 2026 from `main` at `aee3d81` (the
+code in build 1.0 (11)) and saved in
+`Albus AI/3 App Store/Review screenshots/Build 11 (30 Dec)/` as `plus-monthly.png`,
 `plus-yearly.png`, `pro-monthly.png` and `pro-yearly.png`, each 1320 × 2868
 with no transparency. They show the App Store's own prices, in US dollars
 because the simulator's store is the US one (Plus $8.99 a month or $89.99 a
 year, Pro $14.99 or $149.99), with Free as the current plan and the button
-reading "Start 3 days free". The two September files beside them predate
-**(#48)** and are out of date. How they were taken is in `screenshots.md`.
+reading "Start 3 days free". The older files beside them show the look before
+the redesign and are out of date. How they were taken is in `screenshots.md`.
 
 Each product has a 3-day free trial as an introductory offer. The paywall says
 "Start 3 days free" only when the App Store reports the offer and the Apple
