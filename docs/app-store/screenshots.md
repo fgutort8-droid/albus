@@ -1,7 +1,8 @@
 # Screenshots
 
-Written 16 November 2026, updated 30 December. **Everything here shows the new
-look** (`aee3d81`, #87, the code in build 1.0 (11)):
+Written 16 November 2026, updated 30 December. **Every picture on the listing and
+on the subscriptions shows the new look** (`aee3d81`, #87, the code in build 1.0
+(11)):
 
 - **The four listing pictures** are in `Albus AI/2 Design/App Store screenshots
   (29 Dec, new look)/`, in both sizes, and on the listing since 29 December. The
@@ -11,8 +12,9 @@ look** (`aee3d81`, #87, the code in build 1.0 (11)):
   Store/Review screenshots/Build 11 (30 Dec)/`, and on the four subscriptions
   since 30 December.
 
-The older sets beside them (28 December, `Listing screenshots/` and `Build 6
-(7 Dec)`) show the look before the redesign. Do not upload them.
+The older sets beside them (28 December, `Listing screenshots/` with the optional
+month, and `Build 6 (7 Dec)`) show the look before the redesign. Do not upload
+them.
 
 Take the final set from the build that will be submitted, after every wording
 or label change has merged. A screenshot taken earlier can show text the app no
@@ -25,8 +27,8 @@ longer has.
 - The task screen (old screenshot 2) is left out. Under each step it showed
   other companies' tool logos (Scrivener, Ulysses, Gemini). The logos were
   removed on 26 December, but it still names the tools, so it stays out for the
-  same reason as the Tools tab. The set is now five: Home, rubric,
-  focus, marking, and the month if it looks full enough.
+  same reason as the Tools tab. The set is now Home, rubric, focus and
+  marking, and the month if it looks full enough.
 - The month view is optional. The planner puts sessions in the first days, so a
   month of sample work shows dots on only three days. It is only worth using
   with more tasks, or on a day when more of them fall in the month.
@@ -46,11 +48,11 @@ Capture on the **iPhone 17 Pro Max** simulator
 the listing, make a smaller copy and check it before uploading:
 
 ```bash
-cp 1-home.png upload-1-home.png && sips --resampleHeight 2622 upload-1-home.png && sips --cropToHeightWidth 2622 1206 upload-1-home.png
+cp 1-plan.png upload-1-plan.png && sips --resampleHeight 2622 upload-1-plan.png && sips --cropToHeightWidth 2622 1206 upload-1-plan.png
 ```
 
 ```bash
-sips -g pixelWidth -g pixelHeight -g hasAlpha upload-1-home.png
+sips -g pixelWidth -g pixelHeight -g hasAlpha upload-1-plan.png
 ```
 
 ## The set, in order
@@ -65,7 +67,7 @@ each one is true of the app as it is.
 | 2 | Rubrics tab, with a rubric opened | `2-rubric.png` (taken 29 Dec) | A rubric with four criteria | `Plans that follow your mark scheme` |
 | 3 | Focus timer (FocusModeScreen) | `3-focus.png` (taken 29 Dec) | A step running | `One step at a time` |
 | 4 | Marking result (GradeResultView) | `4-marking.png` (taken 29 Dec) | A real result from a sandbox marking: estimated mark, what to change | `Feedback on your work`, and under it `With Plus and Pro` |
-| 5 | Month calendar (MonthCalendarScreen), optional | `optional-month.png` (old look) | Deadlines and study days across the month | `See the whole month at a glance` |
+| 5 | Month calendar (MonthCalendarScreen), optional | `optional-month.png` (old look: take it again before using it) | Deadlines and study days across the month | `See the whole month at a glance` |
 
 Why these and not others:
 
@@ -116,7 +118,7 @@ build (`#if DEBUG`).
    `xcrun simctl status_bar 8B7631E9-1DA0-4933-848E-A643A2F469CD override --time "$(date +%H:%M)" --batteryState charged --batteryLevel 100`.
 4. Add the tasks above with + on Home, and the rubric on the Rubrics tab.
 5. Capture each screen with
-   `xcrun simctl io 8B7631E9-1DA0-4933-848E-A643A2F469CD screenshot 1-home.png`.
+   `xcrun simctl io 8B7631E9-1DA0-4933-848E-A643A2F469CD screenshot 1-plan.png`.
 6. Look at every image before uploading: no debug text, no placeholder, and
    the plan reads sensibly.
 
@@ -149,13 +151,14 @@ App Store's own prices. The debug switch `-albus.debug.assumeSignedIn` makes
 placeholder monthly prices and no Yearly choice. To get real prices, use a
 throwaway debug copy of the final commit and do not commit anything from it:
 
-1. Export the final commit to a scratch folder (`git archive`). Remove the
-   `-albus.debug.assumeSignedIn` clause from
-   `PurchaseConfig.apiKey(info:arguments:isDebug:)`.
-2. Build for the iPhone 17 Pro Max simulator with the production RevenueCat
-   key (read from a previous archive's `Info.plist`, never printed) as
-   `REVENUECAT_API_KEY`, and `REVENUECAT_TEST_API_KEY=""` so the test key is
-   not used.
+1. Export the final commit to a scratch folder (`git archive`). It has no local
+   config and no Xcode project, so do step 1 of the section above there: copy
+   the example config to `ios/App/Config.xcconfig` and run `xcodegen generate
+   --spec project.yml` in `ios/`. Then remove the `-albus.debug.assumeSignedIn`
+   clause from `PurchaseConfig.apiKey(info:arguments:isDebug:)`.
+2. Build for the simulator with the production RevenueCat key (read from a
+   previous archive's `Info.plist`, never printed) as `REVENUECAT_API_KEY`, and
+   `REVENUECAT_TEST_API_KEY=""` so the test key is not used.
 3. Launch with `-albus.debug.assumeSignedIn -albus.debug.forcePlan free
    -albus.profile.onboarded YES -albus.debug.skipNotificationPrompt
    -albus.ai.allowed NO -albus.debug.openSettings`, tap See the plans, choose
@@ -165,6 +168,6 @@ This fetches prices only and buys nothing, but it leaves a test customer in
 RevenueCat (app user ID `00000000-0000-0000-0000-000000000001`). The prices
 are US dollars because the simulator's store is the US one: Plus $8.99 a
 month or $89.99 a year, Pro $14.99 or $149.99, Yearly "Save 16%". Prices only
-load under the app's real bundle ID, so use a new, temporary simulator to leave
-the app on the usual one alone. Delete that simulator, the copy and its key
+load under the app's real bundle ID, so use a new, temporary iPhone 17 Pro Max
+simulator to leave the app on the usual one alone. Delete that simulator, the copy and its key
 afterwards.
