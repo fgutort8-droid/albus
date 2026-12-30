@@ -273,7 +273,7 @@ public struct Scheduler: Sendable {
 
         for index in 0..<Self.maxDaysAhead {
             if index == days.count {
-                days.append(studyDay(after: days.last, now: now, availability))
+                days.append(studyDay(after: days.last, now: now))
             }
             let day = days[index]
             if day.start > lastDay { break }
@@ -283,7 +283,11 @@ public struct Scheduler: Sendable {
                 - (usedPerDay[day.start] ?? 0)
             if remaining < item.duration { continue }
 
-            guard let (windowStart, windowEnd) = day.window else { continue }
+            // Worked out here, not with the day: a day no step can use never needs it.
+            if day.window == nil {
+                days[index].window = .some(window(on: day.start, weekday: day.weekday, availability))
+            }
+            guard let (windowStart, windowEnd) = days[index].window ?? nil else { continue }
 
             // Never schedule into the past, and never past the deadline.
             let earliest = max(windowStart, now)
@@ -303,17 +307,15 @@ public struct Scheduler: Sendable {
     private struct StudyDay {
         let start: Date
         let weekday: Int
-        let window: (Date, Date)?
+        /// Nil until a step first has a use for the day's hours.
+        var window: (Date, Date)??
     }
 
-    private func studyDay(after previous: StudyDay?, now: Date,
-                          _ availability: Availability) -> StudyDay {
+    private func studyDay(after previous: StudyDay?, now: Date) -> StudyDay {
         let start = previous.map {
             calendar.date(byAdding: .day, value: 1, to: $0.start) ?? $0.start.addingTimeInterval(86_400)
         } ?? calendar.startOfDay(for: now)
-        let weekday = calendar.component(.weekday, from: start)
-        return StudyDay(start: start, weekday: weekday,
-                        window: window(on: start, weekday: weekday, availability))
+        return StudyDay(start: start, weekday: calendar.component(.weekday, from: start))
     }
 
     /// Earliest gap of at least `duration` between `start` and `end`.
