@@ -39,6 +39,28 @@ struct PlacementTests {
         for s in r.sessions { #expect(s.start >= late) }
     }
 
+    /// Steps share one walk over the days, so a step due soon must not cut the
+    /// walk short for the ones after it, and a clock change must not shift it.
+    @Test("steps with later and later deadlines each get their own day, across a clock change")
+    func oneStepPerDayAcrossClockChange() {
+        var madrid = Calendar(identifier: .gregorian)
+        madrid.timeZone = TimeZone(identifier: "Europe/Madrid")!
+        // Clocks go back on Sunday 25 October 2026.
+        func october(_ day: Int, _ hour: Int) -> Date {
+            madrid.date(from: DateComponents(year: 2026, month: 10, day: day, hour: hour))!
+        }
+        let items = (0..<8).map {
+            ScheduleItem(id: UUID(), assignmentID: UUID(), ordinal: 0, minutes: 60,
+                         deadline: october(21 + $0, 23))
+        }
+        let r = Scheduler(calendar: madrid).schedule(
+            items: items, availability: Availability(dailyCapacityMinutes: 60), now: october(21, 9))
+
+        #expect(r.unplaceable.isEmpty)
+        #expect(r.sessions.map(\.start) == (21...28).map { october($0, 16) })
+        #expect(r.sessions.map(\.itemID) == items.map(\.id))
+    }
+
     @Test("respects the deadline")
     func respectsDeadline() {
         let r = sched.schedule(items: [item(60, dueDay: 21, dueHour: 18)], now: now)
