@@ -267,6 +267,17 @@ enum AccountLocalData {
     static var recoveryStoreURL: URL?
     static func erase(context: ModelContext, preferences: Preferences, defaults: UserDefaults = .standard) throws {
         context.rollback()
+        // Rubrics go first, one at a time, which lets go of their tasks. The
+        // bulk delete below refuses the whole phone while a task still has a
+        // rubric, and would refuse again however often it was asked.
+        for rubric in try context.fetch(FetchDescriptor<Rubric>()) { context.delete(rubric) }
+        do {
+            try context.save()
+        } catch {
+            // Nothing has gone yet, and nothing may go later by itself.
+            context.rollback()
+            throw error
+        }
         for model in AlbusSchema.models {
             try context.delete(model: model)
         }

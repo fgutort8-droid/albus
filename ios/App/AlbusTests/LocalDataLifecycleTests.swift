@@ -243,4 +243,91 @@ struct LocalDataLifecycleTests {
         #expect(try context.fetchCount(FetchDescriptor<Grading>()) == 0)
         #expect(!preferences.hasOnboarded && preferences.name.isEmpty)
     }
+
+    /// The link that matters is a task's rubric: the system refuses to clear
+    /// tasks in bulk while one has a rubric, and that refusal left a student who
+    /// had deleted their account unable to finish clearing the phone.
+    @Test("cleanup removes work whose tasks, rubrics and marks are linked to each other")
+    func linkedCleanup() throws {
+        let store = try LinkedStore()
+        defer { store.remove() }
+        let context = store.container.mainContext
+        #expect(try store.rows() == ["Course": 2, "Assignment": 3, "Subtask": 6, "PlanSessionRecord": 6,
+                                     "CompletionRecord": 1, "Rubric": 2, "RubricItem": 4, "Grading": 3])
+
+        try AccountLocalData.erase(context: context, preferences: Preferences(defaults: store.defaults),
+                                   defaults: store.defaults)
+
+        let left = try store.rows().filter { $0.value > 0 }
+        #expect(left.isEmpty, "still on the phone")
+        // The screens read this context, which must not go on showing any of it.
+        #expect(try context.fetch(FetchDescriptor<Assignment>()).isEmpty)
+        #expect(!context.hasChanges)
+    }
+
+    /// A store on disk, as on a phone, where everything that can be linked is:
+    /// two tasks share a rubric with criteria, and one has a rubric of its own.
+    @MainActor
+    private struct LinkedStore {
+        let folder: URL
+        let container: ModelContainer
+        let defaults: UserDefaults
+        private let name = "albus.linked.cleanup.test.\(UUID())"
+
+        init() throws {
+            folder = FileManager.default.temporaryDirectory.appendingPathComponent("albus-linked-test-\(UUID())")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defaults = UserDefaults(suiteName: name)!
+            let url = folder.appendingPathComponent("fixture.store")
+            func open() throws -> ModelContainer {
+                try ModelContainer(for: AlbusSchema.schema,
+                                   configurations: ModelConfiguration(schema: AlbusSchema.schema, url: url))
+            }
+            let filling = ModelContext(try open())
+            Self.fill(filling)
+            try filling.save()
+            // Opened again: what is erased was read back from the disk.
+            container = try open()
+        }
+
+        private static func fill(_ context: ModelContext) {
+            let courses = ["History", "Biology"].map { Course(displayName: $0) }
+            let rubrics = ["Essay", "Lab report"].map { Rubric(name: $0, body: "Synthetic") }
+            for course in courses { context.insert(course) }
+            for rubric in rubrics {
+                context.insert(rubric)
+                for i in 0..<2 { context.insert(RubricItem(name: "Criterion \(i)", ordinal: i, rubric: rubric)) }
+            }
+            for i in 0..<3 {
+                let task = Assignment(title: "Synthetic \(i)", deadline: .now, estimatedMinutes: 60,
+                                      course: courses[i % 2], rubric: rubrics[i / 2])
+                context.insert(task)
+                context.insert(Grading(model: "test", inputChars: 100, feedback: "Synthetic", assignment: task))
+                for ordinal in 0..<2 {
+                    let step = Subtask(title: "Step \(ordinal)", ordinal: ordinal, estimatedMinutes: 30,
+                                       assignment: task)
+                    context.insert(step)
+                    context.insert(PlanSessionRecord(startsAt: .now, endsAt: .now + 1_800, subtask: step))
+                }
+            }
+            context.insert(CompletionRecord(subjectCode: nil, taskType: "essay",
+                                            estimatedMinutes: 30, actualMinutes: 25))
+        }
+
+        /// How many of each are on the disk, asked by a context of its own.
+        func rows() throws -> [String: Int] {
+            let reading = ModelContext(container)
+            func count<Model: PersistentModel>(_ model: Model.Type) throws -> Int {
+                try reading.fetchCount(FetchDescriptor<Model>())
+            }
+            var rows: [String: Int] = [:]
+            for model in AlbusSchema.models { rows["\(model)"] = try count(model) }
+            return rows
+        }
+
+        func remove() {
+            defaults.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
 }
