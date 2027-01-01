@@ -7,35 +7,54 @@ import AlbusCore
 /// Not a fifth tab: the design's own export shows the four-tab bar with Today
 /// active behind it, so this is a pushed screen reached from "Month view ›".
 struct MonthCalendarScreen: View {
-    @Environment(\.modelContext) private var context
+    @State private var month: Date = .now
+
+    var body: some View {
+        MonthPage(month: month, shift: shift)
+    }
+
+    /// Here, where the month is kept: presses faster than the page redraws
+    /// must each count from the last one, not from the month still on show.
+    private func shift(by months: Int) {
+        withAnimation(Tokens.Motion.quick) {
+            month = Calendar.current.date(byAdding: .month, value: months, to: month) ?? month
+        }
+    }
+}
+
+/// One month of the plan. Apart from the screen because what it reads from the
+/// store depends on the month: only the weeks on show, never the whole history.
+struct MonthPage: View {
     @Environment(\.dismiss) private var dismiss
 
-    @Query(sort: \PlanSessionRecord.startsAt) private var stored: [PlanSessionRecord]
-    /// The plan's blocks: an archived assignment's are not planned work.
-    private var sessions: [PlanSessionRecord] { PlanBridge.inPlan(stored) }
+    let month: Date
+    let shift: (Int) -> Void
 
-    @State private var month: Date = .now
+    @Query private var stored: [PlanSessionRecord]
+    @Query private var archived: [Assignment]
     @State private var selectedDay: Date?
 
     private let calendar = Calendar.current
 
-    /// Sessions bucketed by day once per render rather than filtered per cell —
-    /// a 42-cell grid filtering the whole array each time is 42 full scans.
-    private var byDay: [Date: [PlanSessionRecord]] {
-        Dictionary(grouping: sessions) { calendar.startOfDay(for: $0.startsAt) }
+    init(month: Date, shift: @escaping (Int) -> Void) {
+        self.month = month
+        self.shift = shift
+        _stored = Query(MonthPlan.sessions(around: month))
+        _archived = Query(MonthPlan.anyArchived)
     }
 
     var body: some View {
-        let isEmpty = inMonth.isEmpty
+        // Worked out once here: the grid asks about 42 days.
+        let plan = MonthPlan(stored, hasArchived: !archived.isEmpty, month: month, calendar: calendar)
         WindowPage(WindowLook(
             // The month beside it says where this is; the arrow alone goes back.
             top: .back(nil, label: "Back to home") { dismiss() },
             title: month.formatted(.dateTime.month(.wide).year()),
-            titleArrows: (("Previous month", { shift(by: -1) }), ("Next month", { shift(by: 1) })),
-            line: summary,
-            figure: isEmpty ? .albus(mood: .calm) : nil)) {
+            titleArrows: (("Previous month", { shift(-1) }), ("Next month", { shift(1) })),
+            line: plan.summary,
+            figure: plan.inMonth.isEmpty ? .albus(mood: .calm) : nil)) {
             MonthGrid(month: month, marked: calendar.startOfDay(for: .now),
-                      plans: { byDay[calendar.startOfDay(for: $0)]?.count ?? 0 },
+                      plans: { plan.sessions(on: $0).count },
                       onTap: { selectedDay = $0 })
                 .box()
         }
@@ -43,7 +62,7 @@ struct MonthCalendarScreen: View {
             get: { selectedDay.map(DayKey.init) },
             set: { selectedDay = $0?.date }
         )) { key in
-            DaySheet(day: key.date, sessions: byDay[calendar.startOfDay(for: key.date)] ?? [])
+            DaySheet(day: key.date, sessions: plan.sessions(on: key.date))
         }
     }
 
@@ -52,24 +71,58 @@ struct MonthCalendarScreen: View {
         let date: Date
         var id: TimeInterval { date.timeIntervalSince1970 }
     }
+}
 
-    private func shift(by months: Int) {
-        withAnimation(Tokens.Motion.quick) {
-            month = calendar.date(byAdding: .month, value: months, to: month) ?? month
-        }
+/// What the month screen shows of the plan, grouped by day in one pass.
+@MainActor
+struct MonthPlan {
+    /// By the day each session starts on, for every day the grid draws.
+    private let byDay: [Date: [PlanSessionRecord]]
+    /// The month's own, without its neighbours' days.
+    let inMonth: [PlanSessionRecord]
+    private let calendar: Calendar
+
+    init(_ stored: [PlanSessionRecord], hasArchived: Bool, month: Date, calendar: Calendar = .current) {
+        // The plan's blocks: an archived assignment's are not planned work.
+        // Asking each session costs two reads from the store, and hardly any
+        // student has an archived assignment to find.
+        let sessions = hasArchived ? PlanBridge.inPlan(stored) : stored
+        byDay = Dictionary(grouping: sessions) { calendar.startOfDay(for: $0.startsAt) }
+        inMonth = sessions.filter { calendar.isDate($0.startsAt, equalTo: month, toGranularity: .month) }
+        self.calendar = calendar
     }
 
-    private var inMonth: [PlanSessionRecord] {
-        sessions.filter { calendar.isDate($0.startsAt, equalTo: month, toGranularity: .month) }
+    /// The sessions on the days the grid draws, the ends of the months before
+    /// and after included: those days show their dots and open too.
+    static func sessions(around month: Date, calendar: Calendar = .current) -> FetchDescriptor<PlanSessionRecord> {
+        let days = MonthGrid.days(of: month, calendar: calendar, sixWeeks: true)
+        let from = calendar.startOfDay(for: days.first?.date ?? month)
+        let last = calendar.startOfDay(for: days.last?.date ?? month)
+        let to = calendar.date(byAdding: .day, value: 1, to: last) ?? last
+        return FetchDescriptor<PlanSessionRecord>(predicate: #Predicate { $0.startsAt >= from && $0.startsAt < to },
+                                                  sortBy: [SortDescriptor(\.startsAt)])
     }
 
-    private var summary: String {
-        let inMonth = inMonth
+    /// Whether there is an archived assignment at all: one is enough to know.
+    static var anyArchived: FetchDescriptor<Assignment> {
+        let archived = AssignmentStatus.archived.rawValue
+        var descriptor = FetchDescriptor<Assignment>(predicate: #Predicate { $0.status == archived })
+        descriptor.fetchLimit = 1
+        return descriptor
+    }
+
+    func sessions(on day: Date) -> [PlanSessionRecord] {
+        byDay[calendar.startOfDay(for: day)] ?? []
+    }
+
+    var summary: String {
         guard !inMonth.isEmpty else {
             return "Nothing scheduled this month yet. Add an assignment to start planning."
         }
+        // The earliest of equals: a dictionary's own order can differ from one
+        // redraw to the next, and the day named here would change with it.
         let busiest = Dictionary(grouping: inMonth) { calendar.startOfDay(for: $0.startsAt) }
-            .max { $0.value.count < $1.value.count }
+            .max { ($0.value.count, $1.key) < ($1.value.count, $0.key) }
         let hours = inMonth.reduce(0) { $0 + $1.endsAt.timeIntervalSince($1.startsAt) } / 3600
 
         var text = "\(inMonth.count) sessions planned, about \(Int(hours.rounded())) hours."
