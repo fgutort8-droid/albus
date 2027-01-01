@@ -114,11 +114,11 @@ enum WorkExtractor {
     static func pages(of document: PDFDocument, read: (CGImage) -> String) throws -> [String] {
         var pages: [String] = []
         for index in 0..<document.pageCount {
-            // The student may have chosen something else since. A page takes
-            // seconds, and nobody is waiting for the rest.
-            try Task.checkCancellation()
-            autoreleasepool {
+            try autoreleasepool {
                 guard let page = document.page(at: index), let drawn = picture(of: page) else { return }
+                // The student may have chosen something else since. Reading a
+                // page takes seconds, and nobody is waiting for it.
+                try Task.checkCancellation()
                 let words = read(drawn)
                 if !words.isEmpty { pages.append(words) }
             }
@@ -135,8 +135,9 @@ enum WorkExtractor {
         if page.rotation % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
         guard size.width > 0, size.height > 0 else { return nil }
         let scale = pixelsPerPoint(for: size)
-        let pixels = CGSize(width: max(1, (size.width * scale).rounded()),
-                            height: max(1, (size.height * scale).rounded()))
+        // Down, so that the limit on pixels is one.
+        let pixels = CGSize(width: max(1, (size.width * scale).rounded(.down)),
+                            height: max(1, (size.height * scale).rounded(.down)))
 
         // Left alone, the renderer multiplies by the screen's own scale (nine
         // times the pixels on most phones) and stores wide colour.
