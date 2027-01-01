@@ -63,7 +63,7 @@ struct AccountSwitchScreen: View {
                 coordinator.invalidateForAccountDeletion()
                 focus.cancel(context: context)
                 await notifications.clearForAccountDeletion()
-                try AccountLocalData.erase(context: context, preferences: preferences)
+                try await AccountLocalData.erase(context: context, preferences: preferences)
             }
         } catch {
             message = "This phone wasn't cleared. Tap the button again."

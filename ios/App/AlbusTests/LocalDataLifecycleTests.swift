@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import SQLite3
 import Testing
 @testable import Albus
 
@@ -56,7 +57,7 @@ struct LocalDataLifecycleTests {
             for: request)
         #expect(try await cachesFolder(comesToHold: answer, true),
                 "nothing was stored, so nothing can be shown to go")
-        try AccountLocalData.erase(context: context, preferences: Preferences(defaults: defaults), defaults: defaults)
+        try await AccountLocalData.erase(context: context, preferences: Preferences(defaults: defaults), defaults: defaults)
         #expect(copies.allSatisfy { !fm.fileExists(atPath: $0.path) })
         #expect(fm.fileExists(atPath: unrelated.path))
         #expect(try await cachesFolder(comesToHold: answer, false))
@@ -191,7 +192,7 @@ struct LocalDataLifecycleTests {
 
 
     @Test("memory fallback cleanup includes original files left by an interrupted quarantine")
-    func fallbackOriginalFiles() throws {
+    func fallbackOriginalFiles() async throws {
         let fm = FileManager.default
         let directory = fm.temporaryDirectory.appendingPathComponent("albus-fallback-test-\(UUID())")
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -208,12 +209,12 @@ struct LocalDataLifecycleTests {
         let name = "albus.fallback.cleanup.test.\(UUID())"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
-        try AccountLocalData.erase(context: context, preferences: Preferences(defaults: defaults), defaults: defaults)
+        try await AccountLocalData.erase(context: context, preferences: Preferences(defaults: defaults), defaults: defaults)
         #expect(originals.allSatisfy { !fm.fileExists(atPath: $0.path) })
     }
 
     @Test("local cleanup removes saved and unsaved work and restarts onboarding")
-    func localCleanup() throws {
+    func localCleanup() async throws {
         let container = try ModelContainer(for: AlbusSchema.schema,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let context = container.mainContext
@@ -232,7 +233,7 @@ struct LocalDataLifecycleTests {
         preferences.name = "A student"
         preferences.markOnboarded()
         #expect(try context.fetchCount(FetchDescriptor<Assignment>()) > 0)
-        try AccountLocalData.erase(context: context, preferences: preferences, defaults: defaults)
+        try await AccountLocalData.erase(context: context, preferences: preferences, defaults: defaults)
         #expect(try context.fetchCount(FetchDescriptor<Assignment>()) == 0)
         #expect(try context.fetchCount(FetchDescriptor<Course>()) == 0)
         #expect(try context.fetchCount(FetchDescriptor<Subtask>()) == 0)
@@ -248,14 +249,14 @@ struct LocalDataLifecycleTests {
     /// tasks in bulk while one has a rubric, and that refusal left a student who
     /// had deleted their account unable to finish clearing the phone.
     @Test("cleanup removes work whose tasks, rubrics and marks are linked to each other")
-    func linkedCleanup() throws {
+    func linkedCleanup() async throws {
         let store = try LinkedStore()
         defer { store.remove() }
         let context = store.container.mainContext
         #expect(try store.rows() == ["Course": 2, "Assignment": 3, "Subtask": 6, "PlanSessionRecord": 6,
                                      "CompletionRecord": 1, "Rubric": 2, "RubricItem": 4, "Grading": 3])
 
-        try AccountLocalData.erase(context: context, preferences: Preferences(defaults: store.defaults),
+        try await AccountLocalData.erase(context: context, preferences: Preferences(defaults: store.defaults),
                                    defaults: store.defaults)
 
         let left = try store.rows().filter { $0.value > 0 }
@@ -266,10 +267,11 @@ struct LocalDataLifecycleTests {
     }
 
     /// Someone switching accounts can go back after a failure, to tasks that must
-    /// be as they were.
-    @Test("cleanup that fails removes nothing, and trying again finishes it")
-    func failedCleanup() throws {
-        struct DiskFull: Error {}
+    /// be as they were. The database itself refuses here, while it is deleting:
+    /// whatever order it goes in, two of these three are not the first to go.
+    @Test("cleanup the database refuses removes nothing, and trying again finishes it",
+          arguments: ["ZCOURSE", "ZSUBTASK", "ZGRADING"])
+    func failedCleanup(table: String) async throws {
         let store = try LinkedStore()
         defer { store.remove() }
         let context = store.container.mainContext
@@ -277,22 +279,27 @@ struct LocalDataLifecycleTests {
         preferences.markOnboarded()
         let before = try store.rows()
 
-        #expect(throws: DiskFull.self) {
-            try AccountLocalData.erase(context: context, preferences: preferences, defaults: store.defaults) { _ in
-                throw DiskFull()
-            }
+        // A sum too large to work out: an error from the database, as a full or
+        // broken disk gives. RAISE would pass for an edit made elsewhere.
+        try store.run("""
+            CREATE TRIGGER refuse BEFORE DELETE ON \(table)
+            BEGIN SELECT abs(-9223372036854775807 - 1); END
+            """)
+        await #expect(throws: (any Error).self) {
+            try await AccountLocalData.erase(context: context, preferences: preferences, defaults: store.defaults)
         }
 
         // Saved as the app would save later, whatever it was doing.
-        #expect(!context.hasChanges)
         try context.save()
         #expect(try store.rows() == before)
-        let tasks = try context.fetch(FetchDescriptor<Assignment>())
+        let tasks = try ModelContext(store.container).fetch(FetchDescriptor<Assignment>())
         #expect(tasks.count == 3)
-        #expect(tasks.allSatisfy { $0.rubric != nil && $0.course != nil && $0.subtasks.count == 2 })
+        #expect(tasks.allSatisfy { $0.rubric?.items.count == 2 && $0.course != nil && $0.gradings.count == 1 })
+        #expect(tasks.allSatisfy { $0.subtasks.count == 2 && $0.subtasks.allSatisfy { $0.sessions.count == 1 } })
         #expect(preferences.hasOnboarded)
 
-        try AccountLocalData.erase(context: context, preferences: preferences, defaults: store.defaults)
+        try store.run("DROP TRIGGER refuse")
+        try await AccountLocalData.erase(context: context, preferences: preferences, defaults: store.defaults)
         #expect(try store.rows().allSatisfy { $0.value == 0 })
         #expect(!preferences.hasOnboarded)
     }
@@ -344,6 +351,15 @@ struct LocalDataLifecycleTests {
             }
             context.insert(CompletionRecord(subjectCode: nil, taskType: "essay",
                                             estimatedMinutes: 30, actualMinutes: 25))
+        }
+
+        /// Runs a statement on the database file itself, beside the app's own use of it.
+        func run(_ statement: String) throws {
+            var database: OpaquePointer?
+            defer { sqlite3_close(database) }
+            try #require(sqlite3_open(folder.appendingPathComponent("fixture.store").path, &database) == SQLITE_OK)
+            sqlite3_busy_timeout(database, 2_000)
+            try #require(sqlite3_exec(database, statement, nil, nil, nil) == SQLITE_OK)
         }
 
         /// How many of each are on the disk, asked by a context of its own.

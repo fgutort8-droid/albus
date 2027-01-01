@@ -267,22 +267,12 @@ enum AccountLocalData {
     static var recoveryStoreURL: URL?
 
     /// Removes all of the work in one save, so a failure removes none of it and
-    /// trying again starts from the same place. `save` is given only by tests.
-    static func erase(context: ModelContext, preferences: Preferences, defaults: UserDefaults = .standard,
-                      save: (ModelContext) throws -> Void = { try $0.save() }) throws {
+    /// trying again starts from the same place.
+    static func erase(context: ModelContext, preferences: Preferences, defaults: UserDefaults = .standard) async throws {
         context.rollback()
-        do {
-            // One object at a time. Clearing a whole kind in bulk is quicker, but
-            // the system refuses it for tasks while one has a rubric, however
-            // often it is asked. Backwards, because the list starts with what
-            // owns the rest, and removing an owner takes its own along, slowly.
-            for model in AlbusSchema.models.reversed() { try removeAll(model, from: context) }
-            try save(context)
-        } catch {
-            // Nothing has gone, and nothing may go later with another save.
-            context.rollback()
-            throw error
-        }
+        try await removeWork(from: context.container)
+        // Nothing the screens' own context still holds may be stored later.
+        context.rollback()
         let diskStores = context.container.configurations.filter { !$0.isStoredInMemoryOnly }.map(\.url)
         for url in diskStores { try removeQuarantinedStores(at: url) }
         if diskStores.isEmpty, let url = recoveryStoreURL {
@@ -297,8 +287,21 @@ enum AccountLocalData {
         URLCache.shared.removeAllCachedResponses()
     }
 
-    private static func removeAll<Model: PersistentModel>(_ model: Model.Type, from context: ModelContext) throws {
-        for object in try context.fetch(FetchDescriptor<Model>()) { context.delete(object) }
+    /// Away from the main thread, in a context of its own: years of work take
+    /// seconds, and the screen has to go on showing that something is happening.
+    ///
+    /// One object at a time. Clearing a whole kind in bulk is quicker, but the
+    /// system refuses it for tasks while one has a rubric, however often it is
+    /// asked. Backwards, because the list starts with what owns the rest, and
+    /// removing an owner takes its own along, slowly.
+    nonisolated private static func removeWork(from container: ModelContainer) async throws {
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        func removeAll<Model: PersistentModel>(_ model: Model.Type) throws {
+            for object in try context.fetch(FetchDescriptor<Model>()) { context.delete(object) }
+        }
+        for model in AlbusSchema.models.reversed() { try removeAll(model) }
+        try context.save()
     }
 
     static func removeQuarantinedStores(at store: URL, includingOriginal: Bool = false) throws {
