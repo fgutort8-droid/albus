@@ -94,13 +94,27 @@ struct HomeWorkTests {
         let context = try store()
         let week = try #require(Calendar.current.dateInterval(of: .weekOfYear, for: .now))
         let work = add("long", to: context, due: week.end, left: 1)
-        block(work.subtasks[0], from: week.start - 3 * day, minutes: 4 * 24 * 60, in: context)
+        block(work.subtasks[0], from: week.start - 10 * day, minutes: 11 * 24 * 60, in: context)
         try context.save()
 
         let now = week.start + 600
         let blocks = try context.fetch(HomeWork.blocks(for: now))
         #expect(HomeScreen.upNext(in: blocks, now: now)?.subtask?.assignment?.title == "long")
         #expect(WeekBox.counts(of: blocks, now: now).isEmpty)
+    }
+
+    @Test("flying west into last week still shows what was planned in it")
+    func backIntoLastWeek() throws {
+        let context = try store()
+        let week = try #require(Calendar.current.dateInterval(of: .weekOfYear, for: .now))
+        let work = add("last week's", to: context, due: week.end, left: 2)
+        block(work.subtasks[0], from: week.start - 4 * day, in: context)
+        block(work.subtasks[1], from: week.start - 7 * day + 3_600, in: context)
+        try context.save()
+
+        // Asked for on Monday morning, shown when the clock says Sunday again.
+        let blocks = try context.fetch(HomeWork.blocks(for: week.start + 3_600))
+        #expect(WeekBox.counts(of: blocks, now: week.start - 3_600).values.reduce(0, +) == 2)
     }
 
     /// Made-up accounts, answered both ways: Home's way, and by reading

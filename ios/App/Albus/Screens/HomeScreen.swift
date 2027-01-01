@@ -15,7 +15,7 @@ import AlbusCore
 /// than exposing the plan.
 ///
 /// It asks the store for current work only: open assignments, and the blocks
-/// from this week on. Finished work grows for as long as a student uses Albus,
+/// from last week on. Finished work grows for as long as a student uses Albus,
 /// so it is read only when they choose Done.
 struct HomeScreen: View {
     /// Open by the store's reckoning; `isOpen` below has the last word.
@@ -169,11 +169,13 @@ enum HomeWork {
         return descriptor
     }
 
-    /// The blocks of this week and everything after it. A day early, so a
-    /// change of time zone cannot leave out the week's first morning.
+    /// The blocks of this week and everything after it, and those of the week
+    /// before: flying west on a Monday morning makes it Sunday again, in that
+    /// week, on a Home that is already open. The eighth day is for the change
+    /// of zone itself.
     static func blocks(for now: Date) -> FetchDescriptor<PlanSessionRecord> {
         let week = Calendar.current.dateInterval(of: .weekOfYear, for: now)?.start ?? now
-        let start = week.addingTimeInterval(-86_400)
+        let start = week.addingTimeInterval(-8 * 86_400)
         return FetchDescriptor(
             predicate: #Predicate { $0.startsAt >= start || $0.endsAt > start },
             sortBy: [SortDescriptor(\.startsAt)])
@@ -207,7 +209,7 @@ private struct HomePage: View {
     private let steps: [Subtask]
     /// Whether there is any assignment at all, finished ones included.
     private let hasAssignments: Bool
-    /// This week's blocks and later ones, in order.
+    /// Last week's blocks, this week's and later ones, in order.
     private let sessions: [PlanSessionRecord]
     /// Empty unless Done is chosen.
     @Query private var finished: [Assignment]
