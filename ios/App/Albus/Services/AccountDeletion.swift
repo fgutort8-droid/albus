@@ -268,11 +268,24 @@ enum AccountLocalData {
 
     /// Removes all of the work in one save, so a failure removes none of it and
     /// trying again starts from the same place.
-    static func erase(context: ModelContext, preferences: Preferences, defaults: UserDefaults = .standard) async throws {
+    ///
+    /// On the main thread on purpose, in one go: a marking that comes back, or
+    /// the upkeep of a student returning to the app, would otherwise write to
+    /// the work while it is being removed. A year of it takes a moment.
+    static func erase(context: ModelContext, preferences: Preferences, defaults: UserDefaults = .standard) throws {
         context.rollback()
-        try await removeWork(from: context.container)
-        // Nothing the screens' own context still holds may be stored later.
-        context.rollback()
+        do {
+            // One object at a time. Clearing a whole kind in bulk is quicker, but
+            // the system refuses it for tasks while one has a rubric, however
+            // often it is asked. Backwards, because the list starts with what
+            // owns the rest, and removing an owner takes its own along, slowly.
+            for model in AlbusSchema.models.reversed() { try removeAll(model, from: context) }
+            try context.save()
+        } catch {
+            // Nothing has gone, and nothing may go later with another save.
+            context.rollback()
+            throw error
+        }
         let diskStores = context.container.configurations.filter { !$0.isStoredInMemoryOnly }.map(\.url)
         for url in diskStores { try removeQuarantinedStores(at: url) }
         if diskStores.isEmpty, let url = recoveryStoreURL {
@@ -287,21 +300,8 @@ enum AccountLocalData {
         URLCache.shared.removeAllCachedResponses()
     }
 
-    /// Away from the main thread, in a context of its own: years of work take
-    /// seconds, and the screen has to go on showing that something is happening.
-    ///
-    /// One object at a time. Clearing a whole kind in bulk is quicker, but the
-    /// system refuses it for tasks while one has a rubric, however often it is
-    /// asked. Backwards, because the list starts with what owns the rest, and
-    /// removing an owner takes its own along, slowly.
-    nonisolated private static func removeWork(from container: ModelContainer) async throws {
-        let context = ModelContext(container)
-        context.autosaveEnabled = false
-        func removeAll<Model: PersistentModel>(_ model: Model.Type) throws {
-            for object in try context.fetch(FetchDescriptor<Model>()) { context.delete(object) }
-        }
-        for model in AlbusSchema.models.reversed() { try removeAll(model) }
-        try context.save()
+    private static func removeAll<Model: PersistentModel>(_ model: Model.Type, from context: ModelContext) throws {
+        for object in try context.fetch(FetchDescriptor<Model>()) { context.delete(object) }
     }
 
     static func removeQuarantinedStores(at store: URL, includingOriginal: Bool = false) throws {

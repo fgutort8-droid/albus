@@ -267,8 +267,6 @@ struct AlbusApp: App {
     /// changed, so running it on every foreground costs one fetch.
     @MainActor
     private func catchUp() {
-        // The plan is another account's, and may be being removed right now.
-        guard localAccount.awaitingDecision == nil else { return }
         let missed = coordinator.sweepMissedSessions(context: container.mainContext,
                                                      availability: preferences.availability)
         // The sweep only re-flows when it actually found something, so on a

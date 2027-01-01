@@ -116,7 +116,7 @@ struct AccountDeletionScreen: View {
                 coordinator.invalidateForAccountDeletion()
                 focus.cancel(context: context)
                 await notifications.clearForAccountDeletion()
-                try await AccountLocalData.erase(context: context, preferences: preferences)
+                try AccountLocalData.erase(context: context, preferences: preferences)
                 localAccount.forget()
             },
             signOut: { try await session.signOutDeletedAccount() }
