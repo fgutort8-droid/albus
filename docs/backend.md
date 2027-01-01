@@ -78,6 +78,13 @@ and the version Supabase lists has to go up. Name one function per
 older code [can be skipped](https://github.com/supabase/cli/issues/8232) without
 a word.
 
+`scripts/deploy-usage-counts-2027-01-01.sh` applies one migration,
+`20261231200000_usage_counts_by_index.sql`, and no function. It compares the
+code of the four counting functions with what was reviewed, before and after.
+The way back is `scripts/undo-usage-counts-2027-01-01.sql`. Once that migration
+is on `main`, the 27 December script refuses to run: it accepts only the
+migrations it was reviewed with.
+
 ## Accounts
 
 Students sign in first with native Sign in with Apple. GoTrue verifies the ID

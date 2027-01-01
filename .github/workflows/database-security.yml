@@ -32,6 +32,8 @@ jobs:
         run: bash scripts/tests/bring-up-project-db-test.sh
       - name: The 3 Nov security fix's check reads the real database right
         run: bash scripts/tests/deploy-advisor-fixes-db-test.sh
+      - name: The usage counts script's check and its undo file work on the real database
+        run: bash scripts/tests/deploy-usage-counts-db-test.sh
       - name: Run policy and financial-safety assertions
         run: supabase test db --local
       - name: Only Sign in with Apple can make an account
