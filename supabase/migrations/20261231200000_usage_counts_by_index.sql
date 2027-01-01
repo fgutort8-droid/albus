@@ -15,10 +15,6 @@
 -- and the results are put together. Which rows count, and that each counts
 -- once, is exactly as before. The cost follows how much one student has used,
 -- not how many students there are.
---
--- Deleting a rubric had the same shape of problem: Postgres looked through
--- every student's gradings for the ones made with it, and deleting an account
--- does that once per rubric. That needed an index.
 
 begin;
 
@@ -178,14 +174,5 @@ $$;
 
 revoke all on function public.ai_window_resets_at(uuid, text, interval)
   from public, anon, authenticated;
-
--- ---------------------------------------------------------------------------
--- 3. The gradings made with one rubric.
---
--- Deleting a rubric keeps its gradings and clears `rubric_id` on them, so
--- Postgres has to find them. Only gradings that have a rubric are in the index.
-
-create index gradings_rubric_idx on public.gradings (rubric_id)
-  where rubric_id is not null;
 
 commit;

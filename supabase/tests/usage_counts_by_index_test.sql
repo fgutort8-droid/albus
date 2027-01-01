@@ -163,9 +163,6 @@ insert into reads select 'after', pg_temp.usage_rows_read();
 select cmp_ok((select max(rows) - min(rows) from reads), '<', 200::bigint,
   'and five counts together read fewer than 200 rows, not 5,000 each');
 
-select has_index('public', 'gradings', 'gradings_rubric_idx', array['rubric_id'],
-  'the gradings made with a rubric are found by index when it is deleted');
-
 -- ---------------------------------------------------------------------------
 -- Closed to everyone but the functions above: checked by privilege, never by
 -- calling as a student.
