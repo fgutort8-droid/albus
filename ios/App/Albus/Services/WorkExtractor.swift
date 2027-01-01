@@ -48,7 +48,7 @@ enum WorkExtractor {
     static func text(from source: Source) async throws -> String {
         switch source {
         case .file(let url): return try await text(fromFile: url)
-        case .image(let image): return try await recognise([image])
+        case .image(let image): return try joined([image.cgImage.map(words(in:)) ?? ""])
         }
     }
 
@@ -103,50 +103,98 @@ enum WorkExtractor {
         }
 
         // No text layer — a scan or an export-as-image. Rasterise and read.
-        var images: [UIImage] = []
+        return try joined(try pages(of: document, read: words(in:)))
+    }
+
+    /// The words of each page that has any, in page order.
+    ///
+    /// One page is drawn, read and let go of before the next: a page's picture
+    /// is tens of megabytes, and holding all of them took 830 MB for ten pages
+    /// in colour. The system closes an app that asks for too much.
+    static func pages(of document: PDFDocument, read: (CGImage) -> String) throws -> [String] {
+        var pages: [String] = []
         for index in 0..<document.pageCount {
-            guard let page = document.page(at: index) else { continue }
-            let bounds = page.bounds(for: .mediaBox)
-            // 2x: enough for Vision to resolve body text, without producing a
-            // bitmap so large that a sixty-page document exhausts memory.
-            let scale: CGFloat = 2
-            let renderer = UIGraphicsImageRenderer(
-                size: CGSize(width: bounds.width * scale, height: bounds.height * scale)
-            )
-            images.append(renderer.image { context in
-                UIColor.white.setFill()
-                context.fill(CGRect(origin: .zero, size: context.format.bounds.size))
-                context.cgContext.translateBy(x: 0, y: bounds.height * scale)
-                context.cgContext.scaleBy(x: scale, y: -scale)
-                page.draw(with: .mediaBox, to: context.cgContext)
-            })
+            // The student may have chosen something else since. A page takes
+            // seconds, and nobody is waiting for it: asked before it is drawn
+            // and again before it is read.
+            try Task.checkCancellation()
+            try autoreleasepool {
+                guard let page = document.page(at: index), let drawn = picture(of: page) else { return }
+                try Task.checkCancellation()
+                let words = read(drawn)
+                if !words.isEmpty { pages.append(words) }
+            }
         }
-        return try await recognise(images)
+        return pages
+    }
+
+    /// A page as a picture to read, on white.
+    static func picture(of page: PDFPage) -> CGImage? {
+        // The box is the page as stored. A scanner app often stores it on its
+        // side with a flag to turn it, and drawing follows the flag, so the
+        // picture has to be turned too or part of the page falls outside it.
+        var size = page.bounds(for: .mediaBox).size
+        if page.rotation % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = pixelsPerPoint(for: size)
+        let pixels = pixels(for: size)
+
+        // Left alone, the renderer multiplies by the screen's own scale (nine
+        // times the pixels on most phones) and stores wide colour.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        format.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: pixels, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: pixels))
+            context.cgContext.translateBy(x: 0, y: pixels.height)
+            context.cgContext.scaleBy(x: scale, y: -scale)
+            page.draw(with: .mediaBox, to: context.cgContext)
+        }.cgImage
+    }
+
+    /// How finely a page is drawn. Four pixels to a point reads 7-point print,
+    /// grainy scans and handwriting as well as six did, with less than half the
+    /// pixels. December 2026: two lost words on small print.
+    ///
+    /// Some programs give a scan a page far from its real size, so a small page
+    /// is drawn larger, and no page gets more pixels than A3 does.
+    static func pixelsPerPoint(for size: CGSize) -> CGFloat {
+        let fineEnough = max(4, 2_500 / max(size.width, size.height))
+        let mostAllowed = (16_000_000 / (size.width * size.height)).squareRoot()
+        // A page thinner than a pixel is drawn one pixel wide, so its length counts.
+        return min(fineEnough, mostAllowed, 16_000_000 / max(size.width, size.height))
+    }
+
+    /// The size of the picture a page is drawn into. Rounded down, so that the
+    /// limit on pixels is one.
+    static func pixels(for size: CGSize) -> CGSize {
+        let scale = pixelsPerPoint(for: size)
+        return CGSize(width: max(1, (size.width * scale).rounded(.down)),
+                      height: max(1, (size.height * scale).rounded(.down)))
     }
 
     // MARK: - Vision
 
-    /// Reads printed and handwritten text off images, in page order.
+    /// Reads printed and handwritten text off a picture.
     ///
     /// `.accurate` rather than `.fast`: this runs once per upload and the cost
     /// of a misread word is a mark against a sentence the student never wrote.
-    private static func recognise(_ images: [UIImage]) async throws -> String {
-        var pages: [String] = []
+    private static func words(in picture: CGImage) -> String {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
 
-        for image in images {
-            guard let cgImage = image.cgImage else { continue }
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
+        let handler = VNImageRequestHandler(cgImage: picture, options: [:])
+        try? handler.perform([request])
 
-            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-            try? handler.perform([request])
+        return (request.results ?? [])
+            .compactMap { $0.topCandidates(1).first?.string }
+            .joined(separator: "\n")
+    }
 
-            let lines = (request.results ?? [])
-                .compactMap { $0.topCandidates(1).first?.string }
-            if !lines.isEmpty { pages.append(lines.joined(separator: "\n")) }
-        }
-
+    private static func joined(_ pages: [String]) throws -> String {
         let text = pages.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw Failure.empty }
         return text
