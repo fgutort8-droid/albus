@@ -93,14 +93,17 @@ struct EstimatorTests {
         #expect(b >= a, "timer-backed evidence should move the estimate at least as much")
     }
 
+    /// The minutes are written out, worked out before the ratio could be asked
+    /// for on its own: comparing the two ways with each other would miss a
+    /// mistake in what they share.
     @Test("one ratio serves steps of every length")
     func ratioServesEveryLength() {
         let logs = (0..<9).map { log(est: 60, act: 50 + $0 * 17, confident: $0 % 2 == 0) }
         let ratio = est.ratio(subjectCode: "HIST", taskType: "essay", logs: logs, now: now)
-        for base in [0, 5, 25, 47, 200, 600] {
-            let asked = est.estimate(baseMinutes: base, subjectCode: "HIST", taskType: "essay",
-                                     logs: logs, now: now).minutes
-            #expect(est.minutes(base, at: ratio) == asked)
+        for (base, minutes) in [(0, 2), (5, 8), (25, 39), (47, 73), (200, 312), (600, 935)] {
+            #expect(est.minutes(base, at: ratio) == minutes)
+            #expect(est.estimate(baseMinutes: base, subjectCode: "HIST", taskType: "essay",
+                                 logs: logs, now: now).minutes == minutes)
         }
     }
 

@@ -154,21 +154,23 @@ enum PlanBridge {
     ///
     ///   - every block of an unfinished step, however old: one that was worked
     ///     through, or that nobody marked, is why the step is not placed again
-    ///   - everything from the start of today on, finished or not: time already
-    ///     used today, fixed commitments, and what lies ahead
+    ///   - everything from two days ago on, finished or not: time already used
+    ///     today, fixed commitments, and what lies ahead. Two days because the
+    ///     scheduler keeps the time zone the app was opened in, and its today
+    ///     can have begun up to a day before the one on the phone's clock.
     ///   - missed blocks, and rows with no length, no step or no assignment
     ///
-    /// What is left out is older than today and belongs to a finished step.
+    /// What is left out is older than that and belongs to a finished step.
     /// The schedule keeps those as they are, so not reading one also means
     /// never touching it.
     @MainActor
     static func blocksInPlay(in context: ModelContext, now: Date) throws -> [PlanSessionRecord] {
-        let today = Scheduler.defaultCalendar.startOfDay(for: now)
+        let recent = now.addingTimeInterval(-2 * 86_400)
         let missed = SessionState.missed.rawValue
         // In two halves because the compiler needs over a second for the whole,
         // and an older one may give up on it.
         let byItself = #Predicate<PlanSessionRecord> {
-            $0.endsAt > today || $0.state == missed || $0.endsAt <= $0.startsAt
+            $0.endsAt > recent || $0.state == missed || $0.endsAt <= $0.startsAt
         }
         let byItsStep = #Predicate<PlanSessionRecord> {
             $0.subtask?.completedAt == nil || $0.subtask?.assignment == nil
@@ -287,6 +289,10 @@ enum PlanBridge {
                     hasUnplaceable: open.contains { unplacedStepIDs.contains($0.id) }
                 )
             }
+            // Of two due at one moment the first is named, and the database
+            // returns rows in no order of its own: without one, a reminder
+            // could change from one task to the other for no reason.
+            .sorted { $0.id.uuidString < $1.id.uuidString }
     }
 
     /// Scheduled blocks the student has not done yet.
@@ -309,6 +315,11 @@ enum PlanBridge {
                 start: record.startsAt,
                 minutes: record.plannedSeconds / 60
             )
+        }
+        // As for the assignments: of two starting together the first is named.
+        .sorted {
+            ($0.start, $0.assignmentID.uuidString, $0.stepTitle, $0.minutes)
+                < ($1.start, $1.assignmentID.uuidString, $1.stepTitle, $1.minutes)
         }
     }
 

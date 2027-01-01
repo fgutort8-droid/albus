@@ -66,7 +66,7 @@ struct PlanReadingTests {
         let loose = step(context, "Loose", of: nil, finished: true)
 
         let leftOut = [
-            block(context, done, startingIn: -48, state: .completed),
+            block(context, done, startingIn: -50, state: .completed),
             block(context, done, startingIn: -72),
             block(context, old, startingIn: -240, state: .completed),
             block(context, old, startingIn: -240, state: .skipped),
@@ -77,6 +77,8 @@ struct PlanReadingTests {
             block(context, open, startingIn: -48),
             block(context, open, startingIn: 24),
             block(context, done, startingIn: -2, state: .completed),
+            // Yesterday here, and today to a scheduler made further east.
+            block(context, done, startingIn: -13, state: .completed),
             block(context, done, startingIn: 24),
             block(context, old, startingIn: -240, state: .missed),
             block(context, old, startingIn: -240, minutes: 0),
@@ -112,7 +114,7 @@ struct PlanReadingTests {
         let context = try store()
         let essay = task(context, status: .completed)
         let done = step(context, "Done", of: essay, finished: true)
-        let old = block(context, done, startingIn: -48)
+        let old = block(context, done, startingIn: -72)
         try context.save()
         #expect(try read(context).isEmpty)
 
@@ -133,7 +135,7 @@ struct PlanReadingTests {
         let essay = task(context)
         let done = step(context, "Done", of: essay, finished: true)
         _ = step(context, "Open", of: essay, ordinal: 1)
-        let ran = block(context, done, startingIn: -48, state: .completed)
+        let ran = block(context, done, startingIn: -96, state: .completed)
         let unmarked = block(context, done, startingIn: -72)
         try context.save()
 
@@ -141,7 +143,7 @@ struct PlanReadingTests {
 
         let all = try context.fetch(FetchDescriptor<PlanSessionRecord>())
         #expect(all.count == 3, "both old blocks, and one for the open step")
-        #expect(ran.sessionState == .completed && ran.startsAt == now.addingTimeInterval(-48 * 3_600))
+        #expect(ran.sessionState == .completed && ran.startsAt == now.addingTimeInterval(-96 * 3_600))
         #expect(unmarked.sessionState == .scheduled && unmarked.startsAt == now.addingTimeInterval(-72 * 3_600))
     }
 
@@ -170,7 +172,7 @@ struct PlanReadingTests {
         let essay = task(context, status: .completed)
         let first = step(context, "First", of: essay, finished: true)
         // Nobody marked this block, so the step is not placed a second time.
-        let old = block(context, first, startingIn: -48)
+        let old = block(context, first, startingIn: -72)
         try context.save()
 
         let coordinator = PlanCoordinator(persist: { if saves { try $0.save() } else { throw Failure() } })
@@ -233,9 +235,36 @@ struct PlanReadingTests {
             let said = PlanBridge.notificationAssignments(from: everyTask, unplacedStepIDs: unplaced)
                 .filter { !$0.isComplete }
             let saidNow = PlanBridge.notificationAssignments(from: tasks, openSteps: steps, unplacedStepIDs: unplaced)
-            #expect(said.sorted { $0.id.uuidString < $1.id.uuidString }
-                    == saidNow.sorted { $0.id.uuidString < $1.id.uuidString })
+            // In the same order too: of two due together, the first is named.
+            #expect(said == saidNow)
         }
+    }
+
+    @Test("two tasks due together keep the same reminder, however the database orders them")
+    func tiesDoNotSwap() throws {
+        let context = try store()
+        for title in ["History", "Biology", "Art", "Music"] {
+            let made = step(context, "Step of \(title)", of: task(context, title, dueIn: 1))
+            block(context, made, startingIn: 24)
+        }
+        try context.save()
+        let tasks = try context.fetch(FetchDescriptor<Assignment>())
+        let blocks = try context.fetch(FetchDescriptor<PlanSessionRecord>())
+
+        func reminders(_ tasks: [Assignment], _ blocks: [PlanSessionRecord]) -> [PlannedNotification] {
+            NotificationPlanner().plan(NotificationContext(
+                assignments: PlanBridge.notificationAssignments(from: tasks, unplacedStepIDs: []),
+                blocks: PlanBridge.notificationBlocks(from: blocks),
+                now: now))
+        }
+        let first = reminders(tasks, blocks)
+        #expect(!first.isEmpty)
+        for shift in 1..<4 {
+            let turned = Array(tasks[shift...] + tasks[..<shift])
+            let turnedBlocks = Array(blocks[shift...] + blocks[..<shift])
+            #expect(reminders(turned, turnedBlocks) == first)
+        }
+        #expect(reminders(tasks.reversed(), blocks.reversed()) == first)
     }
 
     // MARK: - Made-up accounts
