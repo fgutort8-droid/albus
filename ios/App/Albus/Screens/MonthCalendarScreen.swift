@@ -98,7 +98,8 @@ struct MonthPlan {
         let days = MonthGrid.days(of: month, calendar: calendar, sixWeeks: true)
         let from = calendar.startOfDay(for: days.first?.date ?? month)
         let last = calendar.startOfDay(for: days.last?.date ?? month)
-        let to = calendar.date(byAdding: .day, value: 1, to: last) ?? last
+        // Its own start: where clocks skip midnight, a day can begin at one.
+        let to = calendar.startOfDay(for: calendar.date(byAdding: .day, value: 1, to: last) ?? last)
         return FetchDescriptor<PlanSessionRecord>(predicate: #Predicate { $0.startsAt >= from && $0.startsAt < to },
                                                   sortBy: [SortDescriptor(\.startsAt)])
     }

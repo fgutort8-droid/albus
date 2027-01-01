@@ -10,10 +10,15 @@ import Foundation
 @Suite("Month plan")
 struct MonthPlanTests {
 
-    /// Left for the system to clear with its folder: SwiftData can still be
+    /// Emptied by the next run, not by each test: SwiftData can still be
     /// writing to a store when the test that made it ends.
-    private let url = FileManager.default.temporaryDirectory
-        .appendingPathComponent("month-plan-\(UUID().uuidString).store")
+    private static let folder: URL = {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("month-plan-tests")
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }()
+    private let url = folder.appendingPathComponent("\(UUID().uuidString).store")
 
     private func makeContext() throws -> ModelContext {
         ModelContext(try ModelContainer(for: AlbusSchema.schema,
@@ -110,6 +115,19 @@ struct MonthPlanTests {
         let plan = MonthPlan(found, hasArchived: false, month: month, calendar: calendar)
         #expect(plan.sessions(on: last.startsAt).map(\.id) == [last.id], "a neighbour's day opens too")
         #expect(plan.inMonth.map(\.id) == [first.id], "but it is not this month's work")
+    }
+
+    @Test("a grid ending on a day that starts at one o'clock reads nothing of the next")
+    func lastDayWithoutMidnight() throws {
+        // February 2026 ends on 8 March, when Havana's clocks skip midnight.
+        let calendar = try self.calendar("America/Havana")
+        let context = try makeContext()
+        let last = add(context, at: try date(calendar, 2026, 3, 8, 23, 50))
+        add(context, at: try date(calendar, 2026, 3, 9, 0, 30))
+        try context.save()
+
+        let month = try date(calendar, 2026, 2, 15)
+        #expect(try context.fetch(MonthPlan.sessions(around: month, calendar: calendar)).map(\.id) == [last.id])
     }
 
     @Test("a session over midnight belongs to the day it starts on")
