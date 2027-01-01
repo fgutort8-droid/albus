@@ -265,23 +265,24 @@ extension SessionService {
 enum AccountLocalData {
     /// Set only when the app falls back from its own disk store to memory.
     static var recoveryStoreURL: URL?
-    static func erase(context: ModelContext, preferences: Preferences, defaults: UserDefaults = .standard) throws {
+
+    /// Removes all of the work in one save, so a failure removes none of it and
+    /// trying again starts from the same place. `save` is given only by tests.
+    static func erase(context: ModelContext, preferences: Preferences, defaults: UserDefaults = .standard,
+                      save: (ModelContext) throws -> Void = { try $0.save() }) throws {
         context.rollback()
-        // Rubrics go first, one at a time, which lets go of their tasks. The
-        // bulk delete below refuses the whole phone while a task still has a
-        // rubric, and would refuse again however often it was asked.
-        for rubric in try context.fetch(FetchDescriptor<Rubric>()) { context.delete(rubric) }
         do {
-            try context.save()
+            // One object at a time. Clearing a whole kind in bulk is quicker, but
+            // the system refuses it for tasks while one has a rubric, however
+            // often it is asked. Backwards, because the list starts with what
+            // owns the rest, and removing an owner takes its own along, slowly.
+            for model in AlbusSchema.models.reversed() { try removeAll(model, from: context) }
+            try save(context)
         } catch {
-            // Nothing has gone yet, and nothing may go later by itself.
+            // Nothing has gone, and nothing may go later with another save.
             context.rollback()
             throw error
         }
-        for model in AlbusSchema.models {
-            try context.delete(model: model)
-        }
-        try context.save()
         let diskStores = context.container.configurations.filter { !$0.isStoredInMemoryOnly }.map(\.url)
         for url in diskStores { try removeQuarantinedStores(at: url) }
         if diskStores.isEmpty, let url = recoveryStoreURL {
@@ -294,6 +295,10 @@ enum AccountLocalData {
         // The system's cache file, where PostHog's library leaves what it sends.
         // Albus's own requests stay out of it (`Backend.patientSession`).
         URLCache.shared.removeAllCachedResponses()
+    }
+
+    private static func removeAll<Model: PersistentModel>(_ model: Model.Type, from context: ModelContext) throws {
+        for object in try context.fetch(FetchDescriptor<Model>()) { context.delete(object) }
     }
 
     static func removeQuarantinedStores(at store: URL, includingOriginal: Bool = false) throws {

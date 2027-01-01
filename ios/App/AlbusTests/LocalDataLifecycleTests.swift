@@ -265,6 +265,38 @@ struct LocalDataLifecycleTests {
         #expect(!context.hasChanges)
     }
 
+    /// Someone switching accounts can go back after a failure, to tasks that must
+    /// be as they were.
+    @Test("cleanup that fails removes nothing, and trying again finishes it")
+    func failedCleanup() throws {
+        struct DiskFull: Error {}
+        let store = try LinkedStore()
+        defer { store.remove() }
+        let context = store.container.mainContext
+        let preferences = Preferences(defaults: store.defaults)
+        preferences.markOnboarded()
+        let before = try store.rows()
+
+        #expect(throws: DiskFull.self) {
+            try AccountLocalData.erase(context: context, preferences: preferences, defaults: store.defaults) { _ in
+                throw DiskFull()
+            }
+        }
+
+        // Saved as the app would save later, whatever it was doing.
+        #expect(!context.hasChanges)
+        try context.save()
+        #expect(try store.rows() == before)
+        let tasks = try context.fetch(FetchDescriptor<Assignment>())
+        #expect(tasks.count == 3)
+        #expect(tasks.allSatisfy { $0.rubric != nil && $0.course != nil && $0.subtasks.count == 2 })
+        #expect(preferences.hasOnboarded)
+
+        try AccountLocalData.erase(context: context, preferences: preferences, defaults: store.defaults)
+        #expect(try store.rows().allSatisfy { $0.value == 0 })
+        #expect(!preferences.hasOnboarded)
+    }
+
     /// A store on disk, as on a phone, where everything that can be linked is:
     /// two tasks share a rubric with criteria, and one has a rubric of its own.
     @MainActor
