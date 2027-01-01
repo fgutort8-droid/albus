@@ -13,7 +13,181 @@ import AlbusCore
 /// exception is the "up next" row: what to do *right now* is the one question a
 /// planner must answer without navigation, and it names the assignment rather
 /// than exposing the plan.
+///
+/// It asks the store for current work only: open assignments, and the blocks
+/// from this week on. Finished work grows for as long as a student uses Albus,
+/// so it is read only when they choose Done.
 struct HomeScreen: View {
+    /// Open by the store's reckoning; `isOpen` below has the last word.
+    @Query private var candidates: [Assignment]
+    @Query private var blocks: [PlanSessionRecord]
+    /// One assignment of any kind, or none: whether this is a first run.
+    @Query private var anyAssignment: [Assignment]
+
+    @State private var filter: Filter
+
+    /// The app opens on All; a snapshot can open on another filter.
+    init(filter: Filter = .all) {
+        _filter = State(initialValue: filter)
+        _candidates = Query(HomeWork.open)
+        _blocks = Query(HomeWork.blocks(for: .now))
+        _anyAssignment = Query(HomeWork.anything)
+    }
+
+    var body: some View {
+        // Asked here once and handed down. Reading every step also means that
+        // ticking one updates Home, which a query on assignments does not do.
+        let work = openWork
+        HomePage(filter: $filter, open: work.assignments, steps: work.steps,
+                 hasAssignments: !anyAssignment.isEmpty, sessions: blocks)
+    }
+
+    private var openWork: (assignments: [Assignment], steps: [Subtask]) {
+        var open: [Assignment] = [], steps: [Subtask] = []
+        for assignment in candidates {
+            steps += assignment.subtasks
+            if Self.isOpen(assignment) { open.append(assignment) }
+        }
+        return (open, steps)
+    }
+
+    enum Filter: String, CaseIterable, Identifiable {
+        case all, dueSoon, overdue, needsTime, done
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .all: "All"
+            case .dueSoon: "Due soon"
+            case .overdue: "Overdue"
+            case .needsTime: "Needs time"
+            case .done: "Done"
+            }
+        }
+    }
+
+    static func isOpen(_ assignment: Assignment) -> Bool {
+        !assignment.isArchived && !assignment.isComplete
+    }
+
+    /// Whether a filter lists an assignment. An archived one is a closed
+    /// record of work rather than open work, so it is listed under Done only.
+    static func shows(_ assignment: Assignment, in filter: Filter, now: Date,
+                      needsTimeIDs: Set<UUID>) -> Bool {
+        guard isOpen(assignment) else { return filter == .done }
+        return showsOpen(assignment, in: filter, now: now, needsTimeIDs: needsTimeIDs)
+    }
+
+    /// The same for an assignment already known to be open.
+    static func showsOpen(_ assignment: Assignment, in filter: Filter, now: Date,
+                          needsTimeIDs: Set<UUID>) -> Bool {
+        switch filter {
+        case .all: true
+        case .dueSoon: assignment.deadline >= now
+            && assignment.deadline <= (Calendar.current.date(byAdding: .day, value: 7, to: now) ?? now)
+        case .overdue: assignment.deadline < now
+        case .needsTime: needsTimeIDs.contains(assignment.id)
+        case .done: false
+        }
+    }
+
+    /// The block happening now, or the next one due. Nil once everything is done.
+    /// `sessions` are in order. The time is checked first, because whether a
+    /// block's step is done takes two more reads from the store.
+    static func upNext(in sessions: [PlanSessionRecord], now: Date) -> PlanSessionRecord? {
+        func isLive(_ record: PlanSessionRecord) -> Bool {
+            record.subtask?.completedAt == nil && record.subtask?.assignment?.isArchived != true
+        }
+        return sessions.first { $0.startsAt <= now && $0.endsAt > now && isLive($0) }
+            ?? sessions.first { $0.startsAt > now && isLive($0) }
+    }
+
+    /// "1 h 25", "40 min".
+    static func duration(_ minutes: Int) -> String {
+        let hours = minutes / 60, rest = minutes % 60
+        if hours == 0 { return "\(rest) min" }
+        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest)"
+    }
+
+    /// What the meter says under its count, in one sentence.
+    static func meterSentence(here: Int, elsewhere: Int) -> String {
+        guard elsewhere > 0 else { return "Finish one to add the next." }
+        let origin = "made on another phone, or before Albus was reinstalled."
+        if here == 0 {
+            return (elsewhere == 1 ? "It isn't on this phone. It was " : "None of them are on this phone. They were ")
+                + origin
+        }
+        return "Only \(here) of them \(here == 1 ? "is" : "are") on this phone. The other \(elsewhere) "
+            + "\(elsewhere == 1 ? "was" : "were") " + origin
+    }
+
+    /// What an empty "Needs time" list says. An empty list proves nothing
+    /// when the last re-flow failed — `weekFit` is nil then, not empty — so
+    /// it must not say everything fits.
+    static func needsTimeEmpty(lastRunSucceeded: Bool) -> (title: String, message: String?, isKnown: Bool) {
+        lastRunSucceeded
+            ? ("Everything fits", "All work due in the next 7 days has time in your plan.", true)
+            // Why is in the window above: the week didn't update.
+            : ("Albus can't tell yet", nil, false)
+    }
+}
+
+/// What Home asks the store for.
+enum HomeWork {
+    /// Judged by the steps, as `Assignment.isComplete` is, not by the stored
+    /// status alone.
+    static var open: FetchDescriptor<Assignment> {
+        let archived = AssignmentStatus.archived.rawValue
+        return FetchDescriptor(
+            predicate: #Predicate { assignment in
+                assignment.status != archived
+                    && (assignment.subtasks.isEmpty || assignment.subtasks.contains { $0.completedAt == nil })
+            },
+            sortBy: [SortDescriptor(\.deadline)])
+    }
+
+    /// Everything `open` leaves out.
+    static var finished: FetchDescriptor<Assignment> {
+        let archived = AssignmentStatus.archived.rawValue
+        return FetchDescriptor(
+            predicate: #Predicate { assignment in
+                assignment.status == archived
+                    || (!assignment.subtasks.isEmpty && !assignment.subtasks.contains { $0.completedAt == nil })
+            },
+            sortBy: [SortDescriptor(\.deadline)])
+    }
+
+    /// Nothing at all, for a list that is not on the screen. No assignment has
+    /// an empty status.
+    static var nothing: FetchDescriptor<Assignment> {
+        FetchDescriptor(predicate: #Predicate { $0.status == "" }, sortBy: [SortDescriptor(\.deadline)])
+    }
+
+    static var anything: FetchDescriptor<Assignment> {
+        var descriptor = FetchDescriptor<Assignment>()
+        descriptor.fetchLimit = 1
+        return descriptor
+    }
+
+    /// The blocks of this week and everything after it. A day early, so a
+    /// change of time zone cannot leave out the week's first morning.
+    static func blocks(for now: Date) -> FetchDescriptor<PlanSessionRecord> {
+        let week = Calendar.current.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        let start = week.addingTimeInterval(-86_400)
+        return FetchDescriptor(
+            predicate: #Predicate { $0.startsAt >= start || $0.endsAt > start },
+            sortBy: [SortDescriptor(\.startsAt)])
+    }
+
+    static func assignment(_ id: UUID) -> FetchDescriptor<Assignment> {
+        var descriptor = FetchDescriptor<Assignment>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return descriptor
+    }
+}
+
+/// Home as the student sees it, from the lists `HomeScreen` hands it.
+private struct HomePage: View {
     @Environment(\.modelContext) private var context
     @Environment(SessionService.self) private var session
     @Environment(PlanCoordinator.self) private var coordinator
@@ -22,15 +196,32 @@ struct HomeScreen: View {
     @Environment(FocusSession.self) private var focusSession
     @Environment(NotificationRouter.self) private var router
 
-    @Query(sort: \Assignment.deadline) private var assignments: [Assignment]
-    @Query(sort: \PlanSessionRecord.startsAt) private var sessions: [PlanSessionRecord]
+    typealias Filter = HomeScreen.Filter
 
-    @State private var filter: Filter
+    @Binding private var filter: Filter
+    /// By deadline, like `finished`.
+    private let open: [Assignment]
+    /// The open assignments' steps. Never read here, only held: the store
+    /// lets go of a row nobody holds, so without this every render would read
+    /// each step again, and a tick made on another screen could go unseen.
+    private let steps: [Subtask]
+    /// Whether there is any assignment at all, finished ones included.
+    private let hasAssignments: Bool
+    /// This week's blocks and later ones, in order.
+    private let sessions: [PlanSessionRecord]
+    /// Empty unless Done is chosen.
+    @Query private var finished: [Assignment]
 
-    /// The app opens on All; a snapshot can open on another filter.
-    init(filter: Filter = .all) {
-        _filter = State(initialValue: filter)
+    init(filter: Binding<Filter>, open: [Assignment], steps: [Subtask], hasAssignments: Bool,
+         sessions: [PlanSessionRecord]) {
+        _filter = filter
+        self.open = open
+        self.steps = steps
+        self.hasAssignments = hasAssignments
+        self.sessions = sessions
+        _finished = Query(filter.wrappedValue == .done ? HomeWork.finished : HomeWork.nothing)
     }
+
     @State private var addingTask = false
     /// Where Home can push to, as one value.
     ///
@@ -63,21 +254,6 @@ struct HomeScreen: View {
     /// Why "Stop counting" did not go through, said under its button.
     @State private var releaseFailure: String?
     @State private var focusing: PlanSessionRecord?
-
-    enum Filter: String, CaseIterable, Identifiable {
-        case all, dueSoon, overdue, needsTime, done
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .all: "All"
-            case .dueSoon: "Due soon"
-            case .overdue: "Overdue"
-            case .needsTime: "Needs time"
-            case .done: "Done"
-            }
-        }
-    }
 
     /// Grouping is by deadline; "done" is a filter rather than a group, because
     /// a finished assignment still belongs to the week it was due in.
@@ -158,7 +334,8 @@ struct HomeScreen: View {
         }
         .onChange(of: router.requestedAssignment) { _, requested in
             guard let requested,
-                  let match = assignments.first(where: { $0.id == requested })
+                  // A finished one too, which Home may not be holding.
+                  let match = try? context.fetch(HomeWork.assignment(requested)).first
             else { return }
             destination = .assignment(match)
             // Cleared immediately so tapping the same notification twice, or
@@ -170,16 +347,20 @@ struct HomeScreen: View {
     private func content(now: Date) -> some View {
         let fit = weekFit(now: now)
         let needsTimeIDs = fit?.assignmentIDs ?? []
-        let visible = assignments.filter { matches($0, now: now, needsTimeIDs: needsTimeIDs) }
-        let grouped = Dictionary(grouping: visible) { group(for: $0, now: now) }
+        let next = HomeScreen.upNext(in: sessions, now: now)
+        let visible = filter == .done ? finished : open.filter {
+            HomeScreen.showsOpen($0, in: filter, now: now, needsTimeIDs: needsTimeIDs)
+        }
+        let grouped = filter == .done ? [.done: visible]
+            : Dictionary(grouping: visible) { group(for: $0, now: now) }
 
-        return WindowPage(window(now: now, fits: fit != nil)) {
+        return WindowPage(window(now: now, next: next)) {
             IconTap(icon: .plus, size: 25, label: "Add assignment") { addTask() }
         } content: {
             taskMeter
             // The window says what went wrong, so what is happening now moves
             // into a box of its own.
-            if problem != nil, let next = upNext(now: now) {
+            if problem != nil, let next {
                 RowBox(UpNext(record: next, now: now).title,
                        line: UpNext(record: next, now: now).line,
                        trailing: {
@@ -189,7 +370,7 @@ struct HomeScreen: View {
                        })
             }
 
-            WeekBox(sessions: PlanBridge.inPlan(sessions), now: now) { destination = .month }
+            WeekBox(sessions: sessions, now: now) { destination = .month }
 
             if let fit {
                 weekFitNotice(fit)
@@ -252,34 +433,14 @@ struct HomeScreen: View {
 
     // MARK: - Selection
 
+    /// The group of an open assignment.
     private func group(for assignment: Assignment, now: Date) -> Group {
-        if assignment.isComplete || assignment.isArchived { return .done }
         let cal = Calendar.current
         if assignment.deadline < now { return .overdue }
         if cal.isDateInToday(assignment.deadline) { return .today }
         if let week = cal.date(byAdding: .day, value: 7, to: now),
            assignment.deadline <= week { return .thisWeek }
         return .later
-    }
-
-    private func matches(_ assignment: Assignment, now: Date, needsTimeIDs: Set<UUID>) -> Bool {
-        Self.shows(assignment, in: filter, now: now, needsTimeIDs: needsTimeIDs)
-    }
-
-    /// Whether a filter lists an assignment. An archived one is a closed
-    /// record of work rather than open work, so it is listed under Done only.
-    static func shows(_ assignment: Assignment, in filter: Filter, now: Date,
-                      needsTimeIDs: Set<UUID>) -> Bool {
-        let open = !assignment.isComplete && !assignment.isArchived
-        switch filter {
-        case .all: return open
-        case .dueSoon: return open
-            && assignment.deadline >= now
-            && assignment.deadline <= (Calendar.current.date(byAdding: .day, value: 7, to: now) ?? now)
-        case .overdue: return open && assignment.deadline < now
-        case .needsTime: return open && needsTimeIDs.contains(assignment.id)
-        case .done: return !open
-        }
     }
 
     private func weekFit(now: Date) -> WeekFit? {
@@ -293,26 +454,12 @@ struct HomeScreen: View {
         let steps = fit.items.count
         return ProblemBox(
             title: "\(steps) \(steps == 1 ? "step doesn't" : "steps don't") fit before \(steps == 1 ? "its deadline" : "their deadlines")",
-            message: "\(Self.duration(fit.minutesNeedingTime)) of work. Split a long step, "
+            message: "\(HomeScreen.duration(fit.minutesNeedingTime)) of work. Split a long step, "
                 + "change an estimate, or talk to your teacher."
         ) {
             AlbusButton(title: "See which", kind: .soft, isSmall: true, hugs: true) { filter = .needsTime }
         }
         .accessibilityIdentifier("weekFitNotice")
-    }
-
-    /// "1 h 25", "40 min".
-    static func duration(_ minutes: Int) -> String {
-        let hours = minutes / 60, rest = minutes % 60
-        if hours == 0 { return "\(rest) min" }
-        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest)"
-    }
-
-    /// The block happening now, or the next one due. Nil once everything is done.
-    private func upNext(now: Date) -> PlanSessionRecord? {
-        let live = PlanBridge.inPlan(sessions).filter { $0.subtask?.completedAt == nil }
-        return live.first { $0.startsAt <= now && $0.endsAt > now }
-            ?? live.first { $0.startsAt > now }
     }
 
     // MARK: - The window
@@ -322,7 +469,7 @@ struct HomeScreen: View {
     ///
     /// The one Albus on Home stands here, and his face follows the week. He is
     /// also the way into the notification settings, as he always was.
-    private func window(now: Date, fits: Bool) -> WindowLook {
+    private func window(now: Date, next: PlanSessionRecord?) -> WindowLook {
         let mood = AlbusCactus.Mood(coordinator.workload)
         var look = WindowLook(top: .greeting(greeting(at: now)))
         look.keepsTrailing = true
@@ -335,7 +482,7 @@ struct HomeScreen: View {
             look.title = problem.title
             look.line = problem.line
             look.button = AlbusButton(title: problem.button, hugs: true, action: problem.fix)
-        } else if let next = upNext(now: now) {
+        } else if let next {
             let next = UpNext(record: next, now: now)
             look.title = next.title
             look.line = next.line
@@ -350,7 +497,7 @@ struct HomeScreen: View {
             // The window says it once; the list below stays empty.
             look.title = filter == .dueSoon ? "Nothing due in the next 7 days" : "Nothing's overdue"
         } else {
-            let isFirst = assignments.isEmpty
+            let isFirst = !hasAssignments
             look.title = isFirst ? "Your week is open" : "All caught up"
             look.line = isFirst ? (showsTaskMeter ? nil : "Add the first thing that's due.")
                                 : "Nothing open right now."
@@ -375,9 +522,7 @@ struct HomeScreen: View {
         return openHere >= limit
     }
 
-    private var openHere: Int {
-        assignments.count(where: { !$0.isComplete && !$0.isArchived })
-    }
+    private var openHere: Int { open.count }
 
     /// Whether the meter is showing, which already says what a task-limit
     /// refusal would.
@@ -460,7 +605,7 @@ struct HomeScreen: View {
                 .padding(.top, -11)
                 .padding(.bottom, -9)
 
-                Text(Self.meterSentence(here: openHere, elsewhere: missing))
+                Text(HomeScreen.meterSentence(here: openHere, elsewhere: missing))
                     .style(.line)
                     .foregroundStyle(Tokens.Palette.grey)
                     .fixedSize(horizontal: false, vertical: true)
@@ -484,18 +629,6 @@ struct HomeScreen: View {
         }
     }
 
-    /// What the meter says under its count, in one sentence.
-    static func meterSentence(here: Int, elsewhere: Int) -> String {
-        guard elsewhere > 0 else { return "Finish one to add the next." }
-        let origin = "made on another phone, or before Albus was reinstalled."
-        if here == 0 {
-            return (elsewhere == 1 ? "It isn't on this phone. It was " : "None of them are on this phone. They were ")
-                + origin
-        }
-        return "Only \(here) of them \(here == 1 ? "is" : "are") on this phone. The other \(elsewhere) "
-            + "\(elsewhere == 1 ? "was" : "were") " + origin
-    }
-
     /// The add form, or the plans once this phone's open tasks fill the
     /// plan. The form could only end in a refusal then, after the student had
     /// filled it in, and the notice above already says why.
@@ -512,8 +645,7 @@ struct HomeScreen: View {
     /// with nothing open here, and only the student knows whether that other
     /// phone is still in use, so they choose whether those stop counting.
     private var uncountedOnPhone: Int {
-        let open = assignments.filter { !$0.isComplete && !$0.isArchived }
-        return PlanCoordinator.uncountedOnPhone(
+        PlanCoordinator.uncountedOnPhone(
             used: entitlements.plan.tasks.used, limit: entitlements.plan.tasks.limit,
             openHere: open.count, openHereOnServer: open.count(where: { $0.remoteID != nil }))
     }
@@ -537,7 +669,7 @@ struct HomeScreen: View {
         case .all:
             // Unless the window is busy with a problem.
             if problem != nil {
-                NothingHere(title: assignments.isEmpty ? "Your week is open" : "All caught up",
+                NothingHere(title: !hasAssignments ? "Your week is open" : "All caught up",
                             linkTitle: "Add an assignment", link: addTask)
             }
         case .dueSoon:
@@ -553,7 +685,7 @@ struct HomeScreen: View {
                             isGoodNews: true, linkTitle: showAllTitle, link: showAll)
             }
         case .needsTime:
-            let empty = Self.needsTimeEmpty(lastRunSucceeded: coordinator.lastRunSucceeded)
+            let empty = HomeScreen.needsTimeEmpty(lastRunSucceeded: coordinator.lastRunSucceeded)
             if empty.isKnown {
                 NothingHere(title: empty.title, line: empty.message,
                             isGoodNews: true, linkTitle: showAllTitle, link: showAll)
@@ -565,16 +697,6 @@ struct HomeScreen: View {
         case .done:
             NothingHere(title: "Finished assignments land here")
         }
-    }
-
-    /// What an empty "Needs time" list says. An empty list proves nothing
-    /// when the last re-flow failed — `weekFit` is nil then, not empty — so
-    /// it must not say everything fits.
-    static func needsTimeEmpty(lastRunSucceeded: Bool) -> (title: String, message: String?, isKnown: Bool) {
-        lastRunSucceeded
-            ? ("Everything fits", "All work due in the next 7 days has time in your plan.", true)
-            // Why is in the window above: the week didn't update.
-            : ("Albus can't tell yet", nil, false)
     }
 
     private var showAllTitle: String? { openHere > 0 ? "Show all" : nil }

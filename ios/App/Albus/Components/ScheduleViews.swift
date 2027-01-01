@@ -5,6 +5,7 @@ import AlbusCore
 /// This week in one box, with a dot under every day that has something
 /// planned, and the way into the month.
 struct WeekBox: View {
+    /// In order of start, and holding at least this week's.
     let sessions: [PlanSessionRecord]
     let now: Date
     let onMonthTap: () -> Void
@@ -15,11 +16,19 @@ struct WeekBox: View {
         return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: week.start) }
     }
 
-    private func count(on day: Date) -> Int {
-        sessions.filter { Calendar.current.isDate($0.startsAt, inSameDayAs: day) }.count
+    /// How many blocks of the plan start on each day of the week `now` is in,
+    /// by the start of the day. Only that week's are looked at any closer than
+    /// their time: whose block it is takes two more reads from the store.
+    static func counts(of sessions: [PlanSessionRecord], now: Date) -> [Date: Int] {
+        let cal = Calendar.current
+        guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return [:] }
+        let thisWeek = sessions.drop { $0.startsAt < week.start }.prefix { $0.startsAt < week.end }
+        return PlanBridge.inPlan(Array(thisWeek))
+            .reduce(into: [:]) { $0[cal.startOfDay(for: $1.startsAt), default: 0] += 1 }
     }
 
     var body: some View {
+        let counts = Self.counts(of: sessions, now: now)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(now, format: .dateTime.month(.wide))
@@ -34,7 +43,7 @@ struct WeekBox: View {
             HStack(spacing: 0) {
                 ForEach(days, id: \.self) { day in
                     DayCell(day: day, isToday: Calendar.current.isDate(day, inSameDayAs: now),
-                            sessions: count(on: day))
+                            sessions: counts[Calendar.current.startOfDay(for: day)] ?? 0)
                 }
             }
             .padding(.horizontal, -10)
