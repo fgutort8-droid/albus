@@ -196,13 +196,19 @@ final class NotificationCoordinator {
                              _ preferences: Preferences,
                              _ coordinator: PlanCoordinator,
                              now: Date) -> NotificationContext {
-        let assignments = (try? context.fetch(FetchDescriptor<Assignment>())) ?? []
-        let sessions = (try? context.fetch(FetchDescriptor<PlanSessionRecord>())) ?? []
+        // Nothing is ever said about finished work, so it is not read.
+        let assignments = (try? PlanBridge.unfinishedAssignments(in: context)) ?? []
+        let openSteps = PlanBridge.openSteps(in: context)
         let weekAgo = now.addingTimeInterval(-7 * 86_400)
+        // The two weeks of focus counted below, and the few days ahead that are
+        // planned for: `NotificationPlanner.horizonDays`, with days to spare.
+        let sessions = (try? PlanBridge.blocks(
+            in: context, from: weekAgo.addingTimeInterval(-7 * 86_400),
+            until: now.addingTimeInterval(Double(NotificationPlanner.horizonDays + 4) * 86_400))) ?? []
 
         return NotificationContext(
             assignments: PlanBridge.notificationAssignments(
-                from: assignments, unplacedStepIDs: coordinator.unplacedStepIDs
+                from: assignments, openSteps: openSteps, unplacedStepIDs: coordinator.unplacedStepIDs
             ),
             blocks: PlanBridge.notificationBlocks(from: sessions),
             workload: coordinator.workload,

@@ -93,6 +93,17 @@ struct EstimatorTests {
         #expect(b >= a, "timer-backed evidence should move the estimate at least as much")
     }
 
+    @Test("one ratio serves steps of every length")
+    func ratioServesEveryLength() {
+        let logs = (0..<9).map { log(est: 60, act: 50 + $0 * 17, confident: $0 % 2 == 0) }
+        let ratio = est.ratio(subjectCode: "HIST", taskType: "essay", logs: logs, now: now)
+        for base in [0, 5, 25, 47, 200, 600] {
+            let asked = est.estimate(baseMinutes: base, subjectCode: "HIST", taskType: "essay",
+                                     logs: logs, now: now).minutes
+            #expect(est.minutes(base, at: ratio) == asked)
+        }
+    }
+
     @Test("completion rate is smoothed against tiny samples")
     func completionRateSmoothed() {
         // A single failure at 23:00 must not read as a flat 0%.

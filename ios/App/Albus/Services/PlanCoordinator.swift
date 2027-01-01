@@ -240,7 +240,7 @@ final class PlanCoordinator {
         // the authority, but it only sees assignments that reach it -- without
         // this, an offline student could plan past the cap on the phone.
         if let taskLimit,
-           let open = try? context.fetch(FetchDescriptor<Assignment>())
+           let open = try? PlanBridge.unfinishedAssignments(in: context)
                .count(where: { !$0.isComplete && !$0.isArchived }),
            open >= taskLimit {
             fail(.taskLimit, message: PlanService.Failure.quotaReached.errorDescription ?? "")
@@ -730,13 +730,13 @@ final class PlanCoordinator {
     /// its step is still incomplete is a miss, and a miss gets a new home.
     ///
     /// Cheap and idempotent: it only writes when something actually changed, so
-    /// calling it on every appearance costs a fetch and nothing else.
+    /// calling it on every appearance costs a small fetch and nothing else.
     @discardableResult
     func sweepMissedSessions(context: ModelContext,
                              availability: Availability = .default,
                              now: Date = .now) -> Int {
         do {
-            let sessions = try context.fetch(FetchDescriptor<PlanSessionRecord>())
+            let sessions = try PlanBridge.blocksPossiblyMissed(in: context, now: now)
             var missed = 0
 
             for session in sessions
@@ -890,17 +890,25 @@ final class PlanCoordinator {
     ///
     /// Safe to call on any change — the scheduler pins history and moves as
     /// little as possible, so this is not a teardown.
+    ///
+    /// Runs on the main actor on every tap that changes the plan, so it reads
+    /// only what is unfinished (`PlanBridge.blocksInPlay` and its neighbours).
+    /// The callers' save before this one is what makes that possible.
     func reschedule(context: ModelContext,
                     availability: Availability = .default,
                     now: Date = .now) {
         latestAvailability = availability
         do {
-            let assignments = try context.fetch(FetchDescriptor<Assignment>())
-            let existing = try context.fetch(FetchDescriptor<PlanSessionRecord>())
-            let subtasks = try context.fetch(FetchDescriptor<Subtask>())
+            let assignments = try PlanBridge.unfinishedAssignments(in: context)
+            let openSteps = PlanBridge.openSteps(in: context)
+            let existing = try PlanBridge.blocksInPlay(in: context, now: now)
+            // Only an unfinished step can be given a new block.
+            let subtasks = try openSteps?.values.flatMap { $0 }
+                ?? context.fetch(FetchDescriptor<Subtask>())
 
             let result = scheduler.schedule(
                 items: PlanBridge.scheduleItems(from: assignments,
+                                                openSteps: openSteps,
                                                 estimator: estimator,
                                                 logs: completionLogs(context, now: now),
                                                 now: now),
