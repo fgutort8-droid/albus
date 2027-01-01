@@ -240,12 +240,16 @@ struct PlanReadingTests {
         }
     }
 
-    @Test("two tasks due together keep the same reminder, however the database orders them")
-    func tiesDoNotSwap() throws {
+    /// Due within the day, the reminders are about the deadline. Due in ten
+    /// days, one says it is time to start, and names whose session is first.
+    @Test("of two tasks at one moment the same is named, however the database orders them",
+          arguments: [(1.0, NotificationKind.handInToday), (10.0, .windowNudge)])
+    func tiesDoNotSwap(dueIn days: Double, kind: NotificationKind) throws {
         let context = try store()
         for title in ["History", "Biology", "Art", "Music"] {
-            let made = step(context, "Step of \(title)", of: task(context, title, dueIn: 1))
-            block(context, made, startingIn: 24)
+            let made = step(context, "Step of \(title)", of: task(context, title, dueIn: days))
+            // Hours after the morning's brief, which may be about the same task.
+            block(context, made, startingIn: 30)
         }
         try context.save()
         let tasks = try context.fetch(FetchDescriptor<Assignment>())
@@ -258,7 +262,7 @@ struct PlanReadingTests {
                 now: now))
         }
         let first = reminders(tasks, blocks)
-        #expect(!first.isEmpty)
+        #expect(first.contains { $0.kind == kind })
         for shift in 1..<4 {
             let turned = Array(tasks[shift...] + tasks[..<shift])
             let turnedBlocks = Array(blocks[shift...] + blocks[..<shift])
