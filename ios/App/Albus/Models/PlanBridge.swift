@@ -24,58 +24,179 @@ enum PlanBridge {
     ///
     /// Passing no estimator gives exactly the previous behaviour, which is what
     /// keeps the scheduler's own tests meaningful.
+    ///
+    /// - Parameter openSteps: the unfinished steps, when they have been read
+    ///   already (`openSteps(in:)`). Without them each assignment is asked for
+    ///   all of its steps, which is a trip to the store per assignment.
     static func scheduleItems(from assignments: [Assignment],
+                              openSteps: StepsByAssignment? = nil,
                               estimator: Estimator? = nil,
                               logs: [CompletionLog] = [],
                               now: Date = .now) -> [ScheduleItem] {
         // Every step of one assignment shares a subject and task type, so the
         // estimator's three filter passes over the whole log set would otherwise
-        // be repeated once per step. Memoised on the only three inputs that can
+        // be repeated once per step. Memoised on the only two inputs that can
         // change the answer.
-        var cache: [Cell: Int] = [:]
+        var cache: [Cell: Double] = [:]
 
-        func minutes(for subtask: Subtask, in assignment: Assignment) -> Int {
-            let base = subtask.estimatedMinutes
-            guard let estimator, !logs.isEmpty else { return base }
+        func learnedRatio(for assignment: Assignment) -> Double? {
+            guard let estimator, !logs.isEmpty else { return nil }
 
+            // Must match what `PlanCoordinator.completionRecord` writes, or
+            // the estimate is looked up under a key nothing was logged to.
             let cell = Cell(subjectCode: assignment.course?.displayName,
-                            taskType: assignment.taskType, baseMinutes: base)
+                            taskType: assignment.taskType)
             if let hit = cache[cell] { return hit }
 
-            let adjusted = estimator.estimate(
-                baseMinutes: base,
-                // Must match what `PlanCoordinator.completionRecord` writes, or
-                // the estimate is looked up under a key nothing was logged to.
-                subjectCode: assignment.course?.displayName,
-                taskType: assignment.taskType,
-                logs: logs, now: now
-            ).minutes
+            let ratio = estimator.ratio(subjectCode: cell.subjectCode, taskType: cell.taskType,
+                                        logs: logs, now: now)
+            cache[cell] = ratio
+            return ratio
+        }
 
+        func minutes(_ base: Int, at ratio: Double?) -> Int {
+            guard let estimator, let ratio else { return base }
             // Same bounds the plan editor enforces. The estimator can triple a
             // duration, and a step that grows past what any day can hold becomes
             // permanently unplaceable — which is a true statement about the work,
             // but 600 is where the rest of the app stops believing a single step.
-            let clamped = max(5, min(600, adjusted))
-            cache[cell] = clamped
-            return clamped
+            return max(5, min(600, estimator.minutes(base, at: ratio)))
         }
 
         return assignments
             .filter { $0.statusValue == .active }
-            .flatMap { assignment in
-                assignment.subtasks
-                    .filter { $0.completedAt == nil }
-                    .map { subtask in
-                        ScheduleItem(
-                            id: subtask.id,
-                            assignmentID: assignment.id,
-                            ordinal: subtask.ordinal,
-                            minutes: minutes(for: subtask, in: assignment),
-                            deadline: assignment.deadline,
-                            priority: assignment.priorityValue.weight
-                        )
-                    }
+            .flatMap { assignment -> [ScheduleItem] in
+                let open = steps(of: assignment, in: openSteps)
+                guard !open.isEmpty else { return [] }
+                // Read once for all the steps: a stored property costs more to
+                // read than an ordinary one.
+                let id = assignment.id
+                let deadline = assignment.deadline
+                let priority = assignment.priorityValue.weight
+                let ratio = learnedRatio(for: assignment)
+                return open.map { subtask in
+                    ScheduleItem(
+                        id: subtask.id,
+                        assignmentID: id,
+                        ordinal: subtask.ordinal,
+                        minutes: minutes(subtask.estimatedMinutes, at: ratio),
+                        deadline: deadline,
+                        priority: priority
+                    )
+                }
             }
+    }
+
+    // MARK: - Reading only what can still matter
+    //
+    // A plan is made of unfinished work, but the store keeps every assignment,
+    // step and block there ever was. These read the rows that can still change
+    // an answer, so a second year with Albus is as quick as the first week.
+    //
+    // They only ever narrow: whoever calls them still makes every check it
+    // made on the full list, so an extra row costs time and nothing else.
+    //
+    // **All of them read everything while the context holds changes that are
+    // not stored**, which after a failed save it does. A condition on a block's
+    // *step* is answered by the file, and the file does not know yet that the
+    // step was un-ticked a moment ago: its blocks would be missed, and the plan
+    // built as if they were not there.
+
+    typealias StepsByAssignment = [PersistentIdentifier: [Subtask]]
+
+    /// The rows that match, or every row when asking for some of them could
+    /// miss one or is refused: a slow plan is better than a wrong one or none.
+    @MainActor
+    private static func rows<Row: PersistentModel>(in context: ModelContext,
+                                                   where wanted: Predicate<Row>) throws -> [Row] {
+        if !context.hasChanges, let some = try? context.fetch(FetchDescriptor(predicate: wanted)) {
+            return some
+        }
+        return try context.fetch(FetchDescriptor<Row>())
+    }
+
+    /// Every assignment that is neither archived nor finished, by its steps
+    /// rather than its status: one with nothing in it yet counts as unfinished.
+    @MainActor
+    static func unfinishedAssignments(in context: ModelContext) throws -> [Assignment] {
+        let archived = AssignmentStatus.archived.rawValue
+        return try rows(in: context, where: #Predicate<Assignment> { assignment in
+            assignment.status != archived
+                && (assignment.subtasks.isEmpty
+                    || assignment.subtasks.contains { $0.completedAt == nil })
+        })
+    }
+
+    /// The unfinished steps, grouped by the assignment they belong to, in one
+    /// read. Nil when the context holds unsaved changes: each assignment's own
+    /// list is the one that has them.
+    @MainActor
+    static func openSteps(in context: ModelContext) -> StepsByAssignment? {
+        guard !context.hasChanges,
+              let steps = try? context.fetch(FetchDescriptor<Subtask>(
+                  predicate: #Predicate { $0.completedAt == nil }))
+        else { return nil }
+        var byAssignment: StepsByAssignment = [:]
+        for step in steps {
+            guard let assignment = step.assignment else { continue }
+            byAssignment[assignment.persistentModelID, default: []].append(step)
+        }
+        return byAssignment
+    }
+
+    private static func steps(of assignment: Assignment,
+                              in openSteps: StepsByAssignment?) -> [Subtask] {
+        if let openSteps { return openSteps[assignment.persistentModelID] ?? [] }
+        return assignment.subtasks.filter { $0.completedAt == nil }
+    }
+
+    /// The blocks a new schedule has to know about, or that `apply` clears away:
+    ///
+    ///   - every block of an unfinished step, however old: one that was worked
+    ///     through, or that nobody marked, is why the step is not placed again
+    ///   - everything from two days ago on, finished or not: time already used
+    ///     today, fixed commitments, and what lies ahead. Two days because the
+    ///     scheduler keeps the time zone the app was opened in, and its today
+    ///     can have begun up to a day before the one on the phone's clock.
+    ///   - missed blocks, and rows with no length, no step or no assignment
+    ///
+    /// What is left out is older than that and belongs to a finished step.
+    /// The schedule keeps those as they are, so not reading one also means
+    /// never touching it.
+    @MainActor
+    static func blocksInPlay(in context: ModelContext, now: Date) throws -> [PlanSessionRecord] {
+        let recent = now.addingTimeInterval(-2 * 86_400)
+        let missed = SessionState.missed.rawValue
+        // In two halves because the compiler needs over a second for the whole,
+        // and an older one may give up on it.
+        let byItself = #Predicate<PlanSessionRecord> {
+            $0.endsAt > recent || $0.state == missed || $0.endsAt <= $0.startsAt
+        }
+        let byItsStep = #Predicate<PlanSessionRecord> {
+            $0.subtask?.completedAt == nil || $0.subtask?.assignment == nil
+        }
+        return try rows(in: context, where: #Predicate<PlanSessionRecord> {
+            byItself.evaluate($0) || byItsStep.evaluate($0)
+        })
+    }
+
+    /// Blocks that are over and may have been missed.
+    @MainActor
+    static func blocksPossiblyMissed(in context: ModelContext, now: Date) throws -> [PlanSessionRecord] {
+        let missed = SessionState.missed.rawValue
+        let completed = SessionState.completed.rawValue
+        return try rows(in: context, where: #Predicate<PlanSessionRecord> {
+            $0.endsAt <= now && $0.state != missed && $0.state != completed
+                && $0.subtask?.completedAt == nil
+        })
+    }
+
+    /// Blocks starting in a stretch of time.
+    @MainActor
+    static func blocks(in context: ModelContext, from: Date, until: Date) throws -> [PlanSessionRecord] {
+        try rows(in: context, where: #Predicate<PlanSessionRecord> {
+            $0.startsAt >= from && $0.startsAt < until
+        })
     }
 
     /// What fits on a lock screen without eating the sentence around it.
@@ -88,11 +209,10 @@ enum PlanBridge {
         return flat.prefix(limit - 1).trimmingCharacters(in: .whitespaces) + "\u{2026}"
     }
 
-    /// The three inputs that decide an adjusted duration.
+    /// The two inputs that decide how far a duration is adjusted.
     private struct Cell: Hashable {
         let subjectCode: String?
         let taskType: String
-        let baseMinutes: Int
     }
 
     static func plannedSessions(from records: [PlanSessionRecord]) -> [PlannedSession] {
@@ -145,13 +265,13 @@ enum PlanBridge {
     @MainActor
     static func notificationAssignments(
         from assignments: [Assignment],
+        openSteps: StepsByAssignment? = nil,
         unplacedStepIDs: Set<UUID>
     ) -> [NotificationAssignment] {
         assignments
             .filter { $0.statusValue != .archived }
             .map { assignment in
-                let open = assignment.subtasks
-                    .filter { $0.completedAt == nil }
+                let open = steps(of: assignment, in: openSteps)
                     .sorted { $0.ordinal < $1.ordinal }
                 return NotificationAssignment(
                     id: assignment.id,
@@ -161,13 +281,18 @@ enum PlanBridge {
                     // inside the length the corpus was written against.
                     title: Self.short(assignment.title),
                     deadline: assignment.deadline,
-                    isComplete: assignment.isComplete,
+                    // An open step settles it without reading the finished ones.
+                    isComplete: open.isEmpty && assignment.isComplete,
                     remainingSteps: open.count,
                     remainingMinutes: open.reduce(0) { $0 + $1.estimatedMinutes },
                     nextStepTitle: open.first.map { Self.short($0.title) },
                     hasUnplaceable: open.contains { unplacedStepIDs.contains($0.id) }
                 )
             }
+            // Of two due at one moment the first is named, and the database
+            // returns rows in no order of its own: without one, a reminder
+            // could change from one task to the other for no reason.
+            .sorted { $0.id.uuidString < $1.id.uuidString }
     }
 
     /// Scheduled blocks the student has not done yet.
@@ -190,6 +315,11 @@ enum PlanBridge {
                 start: record.startsAt,
                 minutes: record.plannedSeconds / 60
             )
+        }
+        // As for the assignments: of two starting together the first is named.
+        .sorted {
+            ($0.start, $0.assignmentID.uuidString, $0.stepTitle, $0.minutes)
+                < ($1.start, $1.assignmentID.uuidString, $1.stepTitle, $1.minutes)
         }
     }
 

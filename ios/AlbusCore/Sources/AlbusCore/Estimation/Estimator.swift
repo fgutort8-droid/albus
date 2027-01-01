@@ -66,6 +66,20 @@ public struct Estimator: Sendable {
     public func estimate(baseMinutes: Int, subjectCode: String?, taskType: String,
                          logs: [CompletionLog], populationPrior: Double = 1.0,
                          now: Date) -> (minutes: Int, confidence: Double) {
+        let ratio = self.ratio(subjectCode: subjectCode, taskType: taskType, logs: logs,
+                               populationPrior: populationPrior, now: now)
+        // Confidence saturates around ten relevant observations.
+        let relevant = logs.count(where: { $0.subjectCode == subjectCode && $0.taskType == taskType })
+        return (minutes(baseMinutes, at: ratio), min(1.0, Double(relevant) / 10.0))
+    }
+
+    /// How much longer (or shorter) than its estimate this kind of work takes.
+    ///
+    /// The slow half of `estimate`, and the same for every step of one subject
+    /// and task type whatever its length, so a caller with many steps can ask
+    /// once and use `minutes(_:at:)` for each.
+    public func ratio(subjectCode: String?, taskType: String, logs: [CompletionLog],
+                      populationPrior: Double = 1.0, now: Date) -> Double {
 
         // Each level uses only the observations that belong to it, and nothing
         // finer. Letting the same log appear at every level compounds its
@@ -79,12 +93,12 @@ public struct Estimator: Sendable {
         let subjectRatio = shrink(subjectOnly,   toward: userRatio,       now: now)
         let cellRatio    = shrink(cell,          toward: subjectRatio,    now: now)
 
-        let ratio = min(max(cellRatio, clamp.lowerBound), clamp.upperBound)
-        let minutes = Int((Double(max(1, baseMinutes)) * ratio).rounded())
+        return min(max(cellRatio, clamp.lowerBound), clamp.upperBound)
+    }
 
-        // Confidence saturates around ten relevant observations.
-        let confidence = min(1.0, Double(cell.count) / 10.0)
-        return (max(1, minutes), confidence)
+    /// An estimate corrected by a ratio from `ratio(subjectCode:taskType:logs:)`.
+    public func minutes(_ baseMinutes: Int, at ratio: Double) -> Int {
+        max(1, Int((Double(max(1, baseMinutes)) * ratio).rounded()))
     }
 
     /// Weighted median shrunk toward a prior.
