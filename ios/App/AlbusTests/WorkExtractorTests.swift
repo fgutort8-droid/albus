@@ -131,21 +131,20 @@ struct ScannedPDFTests {
     @Test("a student who chooses something else doesn't leave the rest of the scan being read")
     func givenUp() async throws {
         let data = try #require(try scan([0.2, 0.4, 0.6]).dataRepresentation())
-        let task = Task.detached { () -> Int in
-            guard let document = PDFDocument(data: data) else { return -1 }
-            var read = 0
+        let task = Task.detached { () -> [String] in
+            guard let document = Watched(data: data) else { return [] }
             do {
                 _ = try WorkExtractor.pages(of: document) { _ in
-                    read += 1
+                    document.events.append("read")
                     withUnsafeCurrentTask { $0?.cancel() }
                     return "page"
                 }
-                return -1
+                return []
             } catch {
-                return error is CancellationError ? read : -1
+                return error is CancellationError ? document.events : []
             }
         }
-        #expect(await task.value == 1)
+        #expect(await task.value == ["page 0", "read"], "nor is the next page drawn")
     }
 
     @Test("the page being drawn when they do is not read either, even the last")
@@ -185,6 +184,15 @@ struct ScannedPDFTests {
         #expect(picture.width * picture.height <= 16_000_000)
         // Four bytes a pixel. Wide colour would take eight.
         #expect(picture.bitsPerPixel == 32)
+    }
+
+    @Test("however long or thin a page claims to be, its picture stays within the limit", arguments: [
+        CGSize(width: 0.1, height: 10_000_000), CGSize(width: 10_000_000, height: 0.1),
+        CGSize(width: 0.001, height: 14_400), CGSize(width: 14_400, height: 14_400), CGSize(width: 1, height: 1),
+    ])
+    func withinTheLimit(size: CGSize) {
+        let scale = WorkExtractor.pixelsPerPoint(for: size)
+        #expect(max(1, (size.width * scale).rounded(.down)) * max(1, (size.height * scale).rounded(.down)) <= 16_000_000)
     }
 
     @Test("a page stored on its side is turned and drawn whole", arguments: [0, 90, 180, 270])

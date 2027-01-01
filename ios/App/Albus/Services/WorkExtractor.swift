@@ -114,10 +114,12 @@ enum WorkExtractor {
     static func pages(of document: PDFDocument, read: (CGImage) -> String) throws -> [String] {
         var pages: [String] = []
         for index in 0..<document.pageCount {
+            // The student may have chosen something else since. A page takes
+            // seconds, and nobody is waiting for it: asked before it is drawn
+            // and again before it is read.
+            try Task.checkCancellation()
             try autoreleasepool {
                 guard let page = document.page(at: index), let drawn = picture(of: page) else { return }
-                // The student may have chosen something else since. Reading a
-                // page takes seconds, and nobody is waiting for it.
                 try Task.checkCancellation()
                 let words = read(drawn)
                 if !words.isEmpty { pages.append(words) }
@@ -163,7 +165,8 @@ enum WorkExtractor {
     static func pixelsPerPoint(for size: CGSize) -> CGFloat {
         let fineEnough = max(4, 2_500 / max(size.width, size.height))
         let mostAllowed = (16_000_000 / (size.width * size.height)).squareRoot()
-        return min(fineEnough, mostAllowed)
+        // A page thinner than a pixel is drawn one pixel wide, so its length counts.
+        return min(fineEnough, mostAllowed, 16_000_000 / max(size.width, size.height))
     }
 
     // MARK: - Vision
