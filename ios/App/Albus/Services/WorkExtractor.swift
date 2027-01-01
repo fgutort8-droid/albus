@@ -137,9 +137,7 @@ enum WorkExtractor {
         if page.rotation % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
         guard size.width > 0, size.height > 0 else { return nil }
         let scale = pixelsPerPoint(for: size)
-        // Down, so that the limit on pixels is one.
-        let pixels = CGSize(width: max(1, (size.width * scale).rounded(.down)),
-                            height: max(1, (size.height * scale).rounded(.down)))
+        let pixels = pixels(for: size)
 
         // Left alone, the renderer multiplies by the screen's own scale (nine
         // times the pixels on most phones) and stores wide colour.
@@ -167,6 +165,14 @@ enum WorkExtractor {
         let mostAllowed = (16_000_000 / (size.width * size.height)).squareRoot()
         // A page thinner than a pixel is drawn one pixel wide, so its length counts.
         return min(fineEnough, mostAllowed, 16_000_000 / max(size.width, size.height))
+    }
+
+    /// The size of the picture a page is drawn into. Rounded down, so that the
+    /// limit on pixels is one.
+    static func pixels(for size: CGSize) -> CGSize {
+        let scale = pixelsPerPoint(for: size)
+        return CGSize(width: max(1, (size.width * scale).rounded(.down)),
+                      height: max(1, (size.height * scale).rounded(.down)))
     }
 
     // MARK: - Vision

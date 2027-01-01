@@ -191,8 +191,9 @@ struct ScannedPDFTests {
         CGSize(width: 0.001, height: 14_400), CGSize(width: 14_400, height: 14_400), CGSize(width: 1, height: 1),
     ])
     func withinTheLimit(size: CGSize) {
-        let scale = WorkExtractor.pixelsPerPoint(for: size)
-        #expect(max(1, (size.width * scale).rounded(.down)) * max(1, (size.height * scale).rounded(.down)) <= 16_000_000)
+        let pixels = WorkExtractor.pixels(for: size)
+        #expect(pixels.width >= 1 && pixels.height >= 1)
+        #expect(pixels.width * pixels.height <= 16_000_000)
     }
 
     @Test("a page stored on its side is turned and drawn whole", arguments: [0, 90, 180, 270])
