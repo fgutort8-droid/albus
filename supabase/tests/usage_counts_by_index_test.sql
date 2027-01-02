@@ -40,17 +40,19 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Each way of belonging. Student 1 deleted an account (3) that used the same
 -- Apple ID, and holds a purchase that student 4 used first. Costs of 1, 20 and
--- 300 say which rows were counted.
+-- 300 say which rows were counted, and "belongs" keeps which rows they are.
+
+create temp table belongs (id uuid primary key);
 
 select pg_temp.sign_up(3, 'by-index-one');
-select pg_temp.use(3, 'breakdown', 'completed', interval '4 hours', 20);
+insert into belongs select pg_temp.use(3, 'breakdown', 'completed', interval '4 hours', 20);
 delete from auth.users where id = pg_temp.u(3);
 select pg_temp.sign_up(1, 'by-index-one');
 select is(pg_temp.counts(1), '1 1 0 0 20', 'usage of a deleted account with the same Apple ID counts');
 
 select pg_temp.sign_up(4, 'by-index-four');
 select pg_temp.buy(4, 'by-index-p1');
-select pg_temp.use(4, 'breakdown', 'completed', interval '5 hours', 300);
+insert into belongs select pg_temp.use(4, 'breakdown', 'completed', interval '5 hours', 300);
 select public.transfer_verified_subscriptions(array[pg_temp.u(4)], pg_temp.u(1), 'by-index-move',
   now() - interval '1 minute', array['unit-app']);
 select is((select user_id from public.subscription_transactions
@@ -59,7 +61,7 @@ select is(pg_temp.counts(1), '2 2 0 0 320', 'usage tied to a purchase the studen
 select is(pg_temp.counts(4), '1 1 0 0 300', 'and the student who made it still counts it as their own');
 
 -- The purchase is held now, so this row is the student's own and the purchase's.
-select pg_temp.use(1, 'breakdown', 'completed', interval '3 hours', 1);
+insert into belongs select pg_temp.use(1, 'breakdown', 'completed', interval '3 hours', 1);
 select is((select count(*)::integer from private.ai_usage_purchases l join public.ai_usage u on u.id = l.usage_id
             where u.user_id = pg_temp.u(1)), 1, 'the student''s own usage is tied to their purchase too');
 select is(pg_temp.counts(1), '3 3 0 0 321', 'a row that is their own and their purchase''s counts once');
@@ -72,12 +74,10 @@ select is(pg_temp.counts(1), '3 3 0 0 321', 'two purchases that lead to the same
 
 -- Every row tied in every way at once, and to a second Apple ID nobody has.
 insert into private.ai_usage_purchases (usage_id, original_transaction_id)
-  select u.id, p from public.ai_usage u, unnest(array['by-index-p1', 'by-index-p2']) p
-   where u.actual_cost_microusd in (1, 20, 300)
+  select u.id, p from belongs u, unnest(array['by-index-p1', 'by-index-p2']) p
   on conflict do nothing;
 insert into private.ai_usage_apple_ids (usage_id, apple_hash)
-  select u.id, h from public.ai_usage u, unnest(array[private.apple_id_hash(pg_temp.u(1)), repeat('a', 64)]) h
-   where u.actual_cost_microusd in (1, 20, 300)
+  select u.id, h from belongs u, unnest(array[private.apple_id_hash(pg_temp.u(1)), repeat('a', 64)]) h
   on conflict do nothing;
 select is(pg_temp.counts(1), '3 3 0 0 321', 'a row that belongs in every way still counts once');
 select is((select count(*)::integer from private.student_ai_usage(pg_temp.u(1), interval '7 days')), 3,

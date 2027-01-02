@@ -60,7 +60,7 @@ pushed=os.path.exists(state+'/pushed') and not os.environ.get('ALBUS_TEST_PUSH_N
 rows=[]
 for f in sorted(glob.glob('supabase/migrations/*.sql')):
     v=os.path.basename(f).split('_')[0]
-    applied=pushed or v not in pending
+    applied=(pushed and not os.environ.get('ALBUS_TEST_UNRECORDED')) or v not in pending
     rows.append({'local':v,'remote':v if applied else '','time':v})
 rows+=[{'local':'','remote':v,'time':v} for v in os.environ.get('ALBUS_TEST_REMOTE_ONLY','').split()]
 if style=='garbled': print('Local | Remote | Time (UTC)')
@@ -107,12 +107,13 @@ chmod +x "$TEST_DIR/bin/git" "$TEST_DIR/bin/supabase" "$TEST_DIR/bin/curl"
 # checkout's supabase folder, and a copy of the script pinned to that copy's
 # own digest. Nothing is skipped when the source moves on; the real script's
 # own check is left exactly as it is.
-digest() { # folder holding supabase/
-  (cd "$1" && python3 - <<'PY'
+digest() { # folder holding supabase/, and the last migration to count (all of them without it)
+  (cd "$1" && python3 - "${2:-}" <<'PY'
 from pathlib import Path
-import hashlib
+import hashlib,sys
 h=hashlib.sha256()
-for p in sorted(Path('supabase/migrations').glob('*.sql')): h.update(p.name.encode()+b'\0'+p.read_bytes()+b'\0')
+for p in sorted(Path('supabase/migrations').glob('*.sql')):
+    if not sys.argv[1] or p.name.split('_')[0]<=sys.argv[1]: h.update(p.name.encode()+b'\0'+p.read_bytes()+b'\0')
 print(h.hexdigest())
 PY
 )
@@ -126,6 +127,10 @@ export ALBUS_TEST_SOURCE="$FIXTURE"
   || { echo "FAIL: the fixture lacks migration $CHANGE" >&2; exit 1; }
 grep -Eq '^MIGRATIONS_DIGEST=[0-9a-f]{64}$' "$ROOT/scripts/$SCRIPT" \
   || { echo 'FAIL: the script must pin the digest as 64 hex characters' >&2; exit 1; }
+# The digest it ships with, which the copy below replaces: it has to be that of
+# the migrations up to this change. Later ones don't count, so they can't fail this.
+[ "$(sed -n 's/^MIGRATIONS_DIGEST=//p' "$ROOT/scripts/$SCRIPT")" = "$(digest "$ROOT" "$CHANGE")" ] \
+  || { echo 'FAIL: the digest in the script is not that of the migrations up to this change' >&2; exit 1; }
 ! grep -q 'functions deploy\|secrets set' "$ROOT/scripts/$SCRIPT" \
   || { echo 'FAIL: this change is database only; the script must not deploy functions or set secrets' >&2; exit 1; }
 UNDER_TEST="$TEST_DIR/$SCRIPT"
@@ -150,10 +155,10 @@ text=read(f'{root}/scripts/{script}')
 named=lambda alias: dict(re.findall(r"\('([\w.]+)\([^']*\)','([0-9a-f]{32})'\)",re.search(r'\(values((?:(?!values).)*?)\) '+alias+r'\(name,code\)',text,re.S).group(1)))
 assert named('old')==old, 'the code expected before the change'
 assert named('new')==new, 'the code expected after the change'
-# No migration in between, or after, may have written one of them.
+# No migration in between may have written one of them. A later one may.
 for p in sorted(glob.glob(f'{root}/supabase/migrations/*.sql')):
     v=p.rsplit('/',1)[1].split('_')[0]
-    assert v<=before or v==change or not set(code(read(p)))&set(new), 'another migration writes these functions: '+v
+    assert v<=before or v>=change or not set(code(read(p)))&set(new), 'another migration writes these functions: '+v
 back=read(f'{root}/scripts/{undo}')
 assert code(back)==old, 'the undo file does not put the old code back'
 lines=[l for l in back.splitlines() if l and not l.startswith('--')]
@@ -299,6 +304,11 @@ part_preview() {
 }
 
 part_answers() {
+  for dry in 0 1; do
+    ALBUS_TEST_PRESET_PUSHED=1 ALBUS_TEST_UNRECORDED=1 run $dry
+    expect_stop 'the change there but not recorded' "the project's list does not show it; only the list needs correcting"
+    untouched 'the change there but not recorded'
+  done
   ALBUS_TEST_PENDING=' ' run 0
   expect_stop 'the change recorded but missing' 'recorded as applied, but the database is not as reviewed'
   untouched 'the change recorded but missing'
@@ -312,12 +322,14 @@ part_answers() {
   ALBUS_TEST_QUERY_FAILS=1 run 0
   expect_stop 'a refused database read' 'could not read the database'
   untouched 'a refused database read'
-  echo 'PASS: a change recorded but missing, or an answer that cannot be read, stops it before any change'
+  echo 'PASS: a change recorded but missing, or there but not recorded, or an answer that cannot be read, stops it before any change'
 }
 
 part_after() {
   ALBUS_TEST_PUSH_FAILS=1 run 0
   expect_stop 'a failed push' 'error applying the change'
+  ALBUS_TEST_UNRECORDED=1 run 0
+  expect_stop 'a push that was not recorded' 'still pending after the push'
   ALBUS_TEST_PUSH_NOOP=1 run 0
   expect_stop 'a push that changed nothing' 'still pending after the push'
   for odd in $ANSWERS; do

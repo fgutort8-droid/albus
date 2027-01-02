@@ -181,6 +181,10 @@ if [ -z "$PENDING" ]; then
   [ "$STATE" = "$AFTER_STATE" ] || stop "the change $CHANGE is recorded as applied, but the database is not as reviewed; tell Claude"
   echo "The change $CHANGE is already applied."
 else
+  # The change and its line in the project's list are saved one after the other,
+  # so a connection lost between them leaves this. Applying it again would fail.
+  [ "$STATE" != "$AFTER_STATE" ] \
+    || stop "the change $CHANGE is in the database and works, but the project's list does not show it; only the list needs correcting, so don't undo anything; tell Claude"
   [ "$STATE" = "$BEFORE_STATE" ] || stop 'the database is not what this change was written against; tell Claude'
   echo "Pending: $CHANGE (counting one student's AI use reads only that student's)."
 fi
@@ -193,7 +197,7 @@ fi
 
 if [ -n "$PENDING" ]; then
   supabase db push --yes </dev/null \
-    || stop 'Supabase reported an error applying the change; tell Claude'
+    || stop 'Supabase reported an error applying the change; run the preview to see what is there now, then tell Claude'
   compare
   [ -z "$PENDING" ] || stop 'the change is still pending after the push; tell Claude'
   echo "Applied $CHANGE."
